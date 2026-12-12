@@ -78,8 +78,9 @@ extract <folder> --tax-year 2025 --csv    # old column layout, for comparison
 result goes to standard output, and nothing else does: pdf.js warnings go
 to standard error.
 
-Given a folder, the extractor reads every statement in it that the
-configuration accepts. Statements are read in filename-date order.
+Given a folder, the extractor reads the statements in it that the
+configuration accepts, in filename-date order. With a period, it reads from
+the last statement dated before it to the first one dated after it.
 
 ### Configuration
 
@@ -98,15 +99,15 @@ looks for it in the folder of each input file.
       "from": "2017-06",
       "yTolerance": 10,
       "columns": {
-        "date":        [45, 80],
-        "description": [80, 250],
+        "date":        [45, 82.7],
+        "description": [82.7, 250],
         "out":         [250, 311],
         "in":          [311, 360],
         "balance":     [360, 420]
       },
       "cropToColumns": true,
       "start": { "header": ["Date", "Description", "£Out", "£In", "£Balance"] },
-      "date": { "format": "D MMM", "year": "year-row", "repairSpacing": true },
+      "date": { "format": "DD MMM", "year": "year-row", "repairSpacing": true },
       "amounts": "in-out",
       "continuation": "after"
     }
@@ -142,15 +143,18 @@ belongs to a column by the position of its left edge, as now.
 **Layout versions.** Each layout has only a `from`. It applies until the
 next one starts, so there are no gaps or overlaps. The version is chosen by
 the first date in the filename, compared by month when the filename has no
-day. A statement older than the first `from` is an error.
+day. A statement older than the first `from` is an error when named
+directly. A folder run skips it with a warning.
 
 Known splits:
 
 - Amazon/Pulse: the 2024-03-08 statement is the first without "What's
   happened this month?". The `Ref` column went at the same time.
 - Nationwide Select: the coordinate system changed with 2024-10.
-- Nationwide FlexAccount: none needed for now. The page content moved in
-  May and November 2024, and one set of columns still covers it.
+- Nationwide FlexAccount: none needed. The page content moved in May and
+  November 2024, and second pages sit further right again. The old date
+  column was too narrow for that and dropped rows. One wider column covers
+  all of it.
 
 **Markers.** `start`, `pageEnd` and `end` each match either a text found in
 a row or a header row. `pageEnd` stops reading until the next `start` match
@@ -185,9 +189,8 @@ of pence.
 - The printed text is turned into that string directly: currency symbols and
   thousands separators are removed, and the sign is applied. It does not
   pass through a number on the way.
-- The extractor adds and compares with a decimal library, as
-  `src/lib/decimal.js` does with big.js. The import uses
-  `App\Money\Decimal`.
+- The extractor only ever adds and compares, which it does exactly with a
+  small module over `BigInt`. The import uses `App\Money\Decimal`.
 - This covers rows, foreign amounts, printed balances, both ends of the
   period, and the `--csv` output.
 
@@ -220,8 +223,9 @@ In this order:
 4. Compute `openingBalance` (before any transaction in the range) and
    `closingBalance` (after all of them).
 
-A statement that yields no rows is an error. Silently returning nothing is
-how a changed layout would otherwise slip through.
+A statement that yields no rows is an error, and so is a row with an amount
+and an unreadable date. Silently returning less is how a changed layout
+would otherwise slip through.
 
 Card statements do not always list rows in date order, so clipping filters
 rows rather than cutting the list at one point.
@@ -352,7 +356,9 @@ No database migration is needed.
 
 - **Against the old parsers.** For each bank, the new configuration must
   give the same rows as the old parser on every statement in its folder,
-  apart from differences listed and explained (the two fixes above).
+  apart from differences listed and explained. For Nationwide FlexAccount
+  the old parser drops second-page rows on 2025-05, 2025-12, 2026-04 and
+  2026-05. Lloyds is identical.
 - **Balances.** Every statement folder must pass the balance check.
 - **Private data stays out of git.** These comparisons run against the
   statement folders on this machine. Committed tests use made-up
