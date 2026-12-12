@@ -160,6 +160,7 @@ Known splits:
 a row or a header row. `start` may be a list. A `start` or `end` text marker
 records the balance printed on its row, from the column its `balance` names.
 `pageEnd` stops reading until the next `start` match or the next page.
+`ignore` names lines to skip, such as a page header inside the table.
 
 **Named options.** Bank quirks are options built into the extractor, not
 code stored beside the statements:
@@ -172,6 +173,7 @@ code stored beside the statements:
 | Letters spaced apart | `date.repairSpacing` | Nationwide current |
 | Other text in the same item as the date | `date.ignorePrefix`, `date.ignoreSuffix` | HSBC, First Direct, Clarity, RBS |
 | Signed single amount, or `CR` suffix | `amounts: "signed"`, `"cr-suffix"` | Chase, Clarity |
+| One amount, printed as what is added to the debt | `amounts: "signed-owed"` | Amazon/Pulse |
 | Foreign amount on the next row | `exchangeRow` | Clarity |
 | Description lines before the amount | `continuation: "before"` | HSBC, First Direct, RBS, Virgin Money |
 | Small-font detail lines | `continuationMaxHeight` | Revolut |
