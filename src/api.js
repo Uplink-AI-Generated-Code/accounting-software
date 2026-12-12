@@ -82,6 +82,17 @@ export function applyLedgerOperations(operations) {
   return request("/api/ledger/batch", { method: "POST", ...jsonBody({ operations }) });
 }
 
+// Import of an extracted bank statement into one account — see
+// components/StatementImport.jsx. preview writes nothing and returns the
+// plan; apply takes that plan's hash and refuses if the account changed since.
+export function previewStatementImport(accountId, file) {
+  return request(`/api/accounts/${encodeURIComponent(accountId)}/import/preview`, { method: "POST", ...jsonBody(file) });
+}
+
+export function applyStatementImport(accountId, file, hash) {
+  return request(`/api/accounts/${encodeURIComponent(accountId)}/import`, { method: "POST", ...jsonBody({ file, hash }) });
+}
+
 // mode: "mirrored" (default) or "direct" — see lib/matching.js's old
 // getComparableAmount vs getDirectComparableAmount for what these meant
 // client-side; the same distinction now lives in the backend's

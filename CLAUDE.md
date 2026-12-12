@@ -1114,6 +1114,28 @@ since they're pure and only need the account list, which is loaded anyway.
   these tests rather than relying on manual verification if you change
   this file — that's exactly the class of regression they exist to catch.
 
+## Statement import — reconciling a bank statement with one account
+
+`StatementImportService` (`POST /api/accounts/{id}/import/preview` and
+`/import`, UI in `src/components/StatementImport.jsx`) takes the JSON written
+by the separate statement extractor
+(`../PDF-Statement-Extractor-NodeJS`) for an `asset` or `liability` account.
+Design: `docs/superpowers/specs/2026-12-12-statement-extractor-and-import-design.md`.
+
+- It only adds standalone lines, or changes a matched line's date, `order`,
+  or (if it has none) exchange tag. It never deletes, links, unlinks, or
+  changes an amount or description. Keep it that way.
+- Rows and lines match on exact amount and dates at most 5 days apart, never
+  on description. Lines dated in the period are matched first; lines dated
+  just *before* it only as far as the balance before the period exceeds the
+  statement's opening balance (otherwise last month's identical payment,
+  already imported, would be taken for this month's); lines just after it
+  take whatever rows are left.
+- The one balance that blocks is the opening one. With it equal, the closing
+  balance is the statement's plus the flagged lines by construction.
+- Preview returns a `hash` of the plan; apply rebuilds the plan in the same
+  transaction and returns `409` if it differs.
+
 ## The active tax year — always computed, never stored
 
 **A single ledger-project database belongs to exactly one UK tax year,

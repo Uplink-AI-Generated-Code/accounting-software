@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Trash2, Check, X, ArrowLeftRight, AlertTriangle, Pencil, Unlink2, TrendingUp, TableProperties, ChevronUp, ChevronDown, GripVertical } from "lucide-react";
+import { Plus, Trash2, Check, X, ArrowLeftRight, AlertTriangle, Pencil, Unlink2, TrendingUp, TableProperties, FileUp, ChevronUp, ChevronDown, GripVertical } from "lucide-react";
 import { C, TYPES } from "../lib/theme";
 import { fmt, todayISO, fmtDate, displayAccountName, fracWidth } from "../lib/format";
 import { parseOrZero, add, sub, neg, abs, isZero, isNegative, isPositive, isNonZero } from "../lib/decimal";
@@ -8,6 +8,7 @@ import { formatCandidateAmount, candidateIsNegative, balanceHint } from "../lib/
 import { dateOutsideTaxYear, taxYearBounds } from "../lib/isa";
 import { buildSaveOperations, buildUnlinkOperations, buildDeleteOperations, buildReorderOperations } from "../lib/ledgerOperations";
 import { blankOtherLine, useOtherLines, OtherLinesEditor } from "./otherLines";
+import { StatementImport } from "./StatementImport";
 import { useAccountLedger } from "./useAccountLedger";
 import { useMatchCandidates } from "./useMatchCandidates";
 import { useLedgerRowAnimation } from "./useLedgerRowAnimation";
@@ -41,10 +42,11 @@ function blankDraft(presetOtherId) {
   };
 }
 
-export function AccountLedger({ account, accounts, currencies, symbols, groupLevels, activeTaxYearStart, balance, knownTags = [], onEditAccount, onLedgerOperations, guardRef }) {
+export function AccountLedger({ account, accounts, currencies, symbols, groupLevels, activeTaxYearStart, balance, knownTags = [], onEditAccount, onLedgerOperations, onStatementImported, guardRef }) {
   const [draft, setDraft] = useState(null);
   const [draftError, setDraftError] = useState("");
   const [view, setView] = useState("ledger");
+  const [importing, setImporting] = useState(false);
 
   // This account's own records — fetched on mount and whenever the
   // account changes, discarded on navigating away. reload() is called
@@ -365,6 +367,11 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
             </button>
           </div>
           <button onClick={onEditAccount} className="px-3 py-1.5 rounded" style={{ border: `1px solid ${C.line}`, fontSize: 13 }}>Edit account</button>
+          {(account.type === "asset" || account.type === "liability") && (
+            <button onClick={() => setImporting(true)} disabled={!!draft || !loaded} className="flex items-center gap-1.5 px-3 py-1.5 rounded" style={{ border: `1px solid ${C.line}`, fontSize: 13, color: draft || !loaded ? C.inkFaint : C.ink }}>
+              <FileUp size={14} /> Import statement
+            </button>
+          )}
           <button
             onClick={() => { setDraft(blankDraft()); setDraftError(""); }}
             disabled={!!draft || !loaded}
@@ -375,6 +382,10 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
           </button>
         </div>
       </div>
+
+      {importing && (
+        <StatementImport account={account} onClose={() => setImporting(false)} onImported={() => onStatementImported().then(reload)} />
+      )}
 
       {view === "chart" ? (
         <BalanceChart account={account} transactions={records} activeTaxYearStart={activeTaxYearStart} />

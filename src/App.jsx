@@ -330,23 +330,27 @@ export default function App() {
   function saveLedgerOperations(operations) {
     return api
       .applyLedgerOperations(operations)
-      .then(() => {
-        setStorageOK(true);
-        // This ledger's tax year (and how many lines fall outside it) is
-        // never stored — always recomputed fresh from the actual line
-        // dates (see LedgerStateService::determinedTaxYearStart()) — and
-        // a save can shift either number (a new earliest date moves the
-        // year; any save can change which existing lines now fall
-        // outside it). Refetch settings after every write so the
-        // header's badge stays accurate rather than only updating after
-        // a full reload.
-        api.getSettings().then((s) => setSettings((prev) => ({ ...prev, ...s }))).catch(() => {});
-        // A save can introduce a brand-new tag — refetch so it's available
-        // in the tag editor's autocomplete without a full page reload.
-        api.getTags().then(setKnownTags).catch(() => {});
-        return refreshAccounts();
-      })
+      .then(refreshAfterLedgerWrite)
       .catch(() => setStorageOK(false));
+  }
+
+  // What any change to ledger lines can affect outside the screen that made
+  // it — used after a ledger batch and after a statement import.
+  function refreshAfterLedgerWrite() {
+    setStorageOK(true);
+    // This ledger's tax year (and how many lines fall outside it) is
+    // never stored — always recomputed fresh from the actual line
+    // dates (see LedgerStateService::determinedTaxYearStart()) — and
+    // a save can shift either number (a new earliest date moves the
+    // year; any save can change which existing lines now fall
+    // outside it). Refetch settings after every write so the
+    // header's badge stays accurate rather than only updating after
+    // a full reload.
+    api.getSettings().then((s) => setSettings((prev) => ({ ...prev, ...s }))).catch(() => {});
+    // A save can introduce a brand-new tag — refetch so it's available
+    // in the tag editor's autocomplete without a full page reload.
+    api.getTags().then(setKnownTags).catch(() => {});
+    return refreshAccounts();
   }
 
   const selected = accounts.find((a) => a.id === selectedId) || null;
@@ -555,6 +559,7 @@ export default function App() {
                 knownTags={knownTags}
                 onEditAccount={() => setAccountForm(selected)}
                 onLedgerOperations={saveLedgerOperations}
+                onStatementImported={refreshAfterLedgerWrite}
                 guardRef={ledgerGuardRef}
               />
             )

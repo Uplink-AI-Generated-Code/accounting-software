@@ -1415,6 +1415,18 @@ class LedgerStateService
                 }
             }
         }
+        $this->assertDatesInActiveTaxYear($dates);
+    }
+
+    /**
+     * Refuses any date outside this database's tax year — the check every
+     * new or re-dated line goes through, whether from the ledger batch or a
+     * statement import.
+     *
+     * @param list<string> $dates
+     */
+    public function assertDatesInActiveTaxYear(array $dates): void
+    {
         if (!$dates) {
             return;
         }

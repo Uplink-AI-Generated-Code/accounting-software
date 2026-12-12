@@ -327,6 +327,13 @@ The import never deletes a line, links or unlinks, or changes an amount.
 A line dated up to 5 days outside the period can be matched, but is never
 flagged.
 
+Lines dated in the period are matched first. A line dated before the period is
+matched only as far as the balance before `period.from` exceeds
+`openingBalance`: the fewest such lines that pair with unmatched rows and add up
+to the difference. Without this, last month's identical payment, already
+imported, would be taken for this month's and moved. Lines dated after the
+period can take the rows still unmatched.
+
 ### Order within a day
 
 On each date the import touches, lines of this account are given `order`
@@ -334,15 +341,12 @@ values: statement rows first in statement order, then flagged lines in
 their previous order. Only `order` changes, and only on this account.
 
 ### Balances
-
-After the planned changes, the account balance at the end of `period.to`
-must equal `closingBalance` plus the total of the flagged lines. If it does
-not, the import is refused and the preview shows the first date on which
-the two part ways.
-
-So a payment typed in but not yet on a statement does not block the import,
-while anything unexplained does. Flagged lines are listed with their total,
-so that a typo is noticed.
+The balance before `period.from`, after the planned changes, must equal
+`openingBalance`; otherwise the import is refused. Every row is then in the
+account and every other line in the period is flagged, so the balance at the end
+of `period.to` is `closingBalance` plus the flagged total without a further
+check. A payment typed in but not yet on a statement therefore does not block the
+import. Flagged lines are listed with their total, so that a typo is noticed.
 
 ### Preview
 
