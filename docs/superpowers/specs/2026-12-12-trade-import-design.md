@@ -119,7 +119,9 @@ instrument names to instruments:
 }
 ```
 
-A name missing from the map stops the run, listing every missing name.
+`names` is optional; without it an instrument takes the latest name in the
+export. A name missing from `instruments` stops the run, listing every missing
+name.
 
 The converter always reads the whole history, since the opening position and
 its cost depend on every earlier trade. The period only chooses which events
@@ -130,9 +132,10 @@ are written.
 The export has `Reference`, `Type`, `Date` (DD/MM/YYYY), `Amount` (unsigned),
 `Portfolio Reference` and `Description`, newest first.
 
-- Every `.csv` in the folder is read and merged by `Reference`. The same
-  reference with different values is an error, as are two portfolio
-  references.
+- Every `.csv` in the folder is read and merged by `Reference`. Wealthify
+  renames funds in past activity, so the newest export's names win. A
+  different date, type, amount or units under one reference is an error, as
+  are two portfolio references.
 - `Purchase` is `buy` and `Sale` is `sell`. Units and the fund name come from
   the description, "Buy 1.5700 shares of NAME".
 - `Deposit` is `deposit`, except a description starting "Cashback", which is
@@ -199,6 +202,10 @@ parent, the wrapper's ISA kind if it has one, and `openingBalance` and
 | `deposit`, `withdrawal` | One standalone line on the cash account. |
 
 Every line takes the event's date and description.
+
+The export has trades of a few thousandths of a unit whose amount rounds to
+zero. Such a trade becomes one standalone line with units and no `cashValue`:
+a `cashValue` of zero would set the holding's portfolio value to nothing.
 
 ### Matching
 
