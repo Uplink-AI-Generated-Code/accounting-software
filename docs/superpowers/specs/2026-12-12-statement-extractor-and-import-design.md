@@ -150,7 +150,9 @@ Known splits:
 
 - Amazon/Pulse: the 2024-03-08 statement is the first without "What's
   happened this month?". The `Ref` column went at the same time.
-- Nationwide Select: the coordinate system changed with 2024-10.
+- Nationwide Select: none needed, although the page moved with 2024-10. One
+  wide date column, cut back to the date itself, covers every year. A start
+  marker that names a balance column only counts where there is an amount.
 - Nationwide FlexAccount: none needed. The page content moved in May and
   November 2024, and second pages sit further right again. The old date
   column was too narrow for that and dropped rows. One wider column covers
