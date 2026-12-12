@@ -396,6 +396,24 @@ class LedgerStateService
         return ['cost' => Decimal::round($costState['cost'], $places['money']), 'value' => Decimal::round($value, $places['money'])];
     }
 
+    /**
+     * The cost basis of what an investment account held before `$date`,
+     * leaving out the given lines — the same walk as stockStatsFor().
+     *
+     * @param array<int, true> $excluding line id => true
+     */
+    public function costBasisBefore(Account $a, string $date, array $excluding = []): string
+    {
+        $state = ['units' => $a->getOpeningBalance() ?? '0', 'cost' => $a->getOpeningBalanceCashValue() ?? '0'];
+        foreach ($this->orderedLinesFor($a) as $line) {
+            if ($line->getDate() < $date && !isset($excluding[$line->getId()])) {
+                $this->applyCostBasisLine($state, $line);
+            }
+        }
+
+        return $state['cost'];
+    }
+
     /** @param array{units: string, cost: string} $state */
     private function applyCostBasisLine(array &$state, Line $l): void
     {

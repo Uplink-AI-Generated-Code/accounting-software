@@ -1,16 +1,19 @@
+import { useState } from "react";
 import { Plus } from "lucide-react";
 import { C } from "../lib/theme";
 import { fmt, fmtUnits, displayAccountName, fracWidth } from "../lib/format";
 import { symbolKey } from "../lib/symbolKey";
 import { isNegative } from "../lib/decimal";
 import { Amount } from "./ui";
+import { TradeImport } from "./TradeImport";
 
 /* ---------------------------------------------------------
    Investment wrapper (Stocks & Shares ISA or a plain organizational
    grouping) — holds no ledger of its own, just groups its cash and stock
    subaccounts.
 --------------------------------------------------------- */
-export function IsaParentView({ account, accounts, symbols, onEditAccount, onSelect, onNewSubaccount }) {
+export function IsaParentView({ account, accounts, symbols, onEditAccount, onSelect, onNewSubaccount, onTradesImported }) {
+  const [importing, setImporting] = useState(false);
   const subs = accounts.filter((a) => a.parentId === account.id);
   const cashSubs = subs.filter((a) => a.type === "asset");
   const stockSubs = subs.filter((a) => a.type === "investment");
@@ -23,8 +26,13 @@ export function IsaParentView({ account, accounts, symbols, onEditAccount, onSel
           <h2 className="ll-serif" style={{ fontSize: 24, marginTop: 2 }}>{displayAccountName(account)}</h2>
           <div style={{ fontSize: 13, color: C.inkFaint, marginTop: 6 }}>{subs.length} subaccount{subs.length === 1 ? "" : "s"}</div>
         </div>
-        <button onClick={onEditAccount} className="px-3 py-1.5 rounded" style={{ border: `1px solid ${C.line}`, fontSize: 13 }}>Edit</button>
+        <div className="flex gap-2">
+          <button onClick={() => setImporting(true)} className="px-3 py-1.5 rounded" style={{ border: `1px solid ${C.line}`, fontSize: 13 }}>Import trades</button>
+          <button onClick={onEditAccount} className="px-3 py-1.5 rounded" style={{ border: `1px solid ${C.line}`, fontSize: 13 }}>Edit</button>
+        </div>
       </div>
+
+      {importing && <TradeImport wrapper={account} accounts={accounts} onClose={() => setImporting(false)} onImported={onTradesImported} />}
 
       <div className="mb-6">
         <div className="flex items-center justify-between mb-2">

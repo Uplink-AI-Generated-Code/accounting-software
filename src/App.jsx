@@ -526,12 +526,15 @@ export default function App() {
           ) : selected ? (
             selected.type === "investment-parent" ? (
               <IsaParentView
+                key={selected.id}
                 account={selected}
                 accounts={accounts}
                 symbols={symbols}
                 onEditAccount={() => setAccountForm(selected)}
                 onSelect={setSelectedId}
                 onNewSubaccount={(kind) => setAccountForm({ isaParentPreset: selected.id, typePreset: kind })}
+                // An import can create accounts and symbols as well as lines.
+                onTradesImported={() => refreshReferenceData().then(refreshAfterLedgerWrite)}
               />
             ) : selected.type === "investment" ? (
               <StockLedger

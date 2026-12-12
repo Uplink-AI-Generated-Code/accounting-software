@@ -19,11 +19,6 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 class StatementImportService
 {
-    public const WINDOW_DAYS = 5;
-
-    /** Bounds the search for which earlier-dated lines belong to the statement. */
-    private const SEARCH_LIMIT = 100000;
-
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly LedgerStateService $state,
@@ -171,26 +166,20 @@ class StatementImportService
         usort($lines, static fn (Line $a, Line $b) => [$a->getDate(), $a->getLineOrder() ?? 0, $a->getId()] <=> [$b->getDate(), $b->getLineOrder() ?? 0, $b->getId()]);
 
         $inPeriod = array_values(array_filter($lines, static fn (Line $l) => $l->getDate() >= $from && $l->getDate() <= $to));
-        $before = array_values(array_filter($lines, fn (Line $l) => $l->getDate() < $from && $this->daysBetween($l->getDate(), $from) <= self::WINDOW_DAYS));
-        $after = array_values(array_filter($lines, fn (Line $l) => $l->getDate() > $to && $this->daysBetween($to, $l->getDate()) <= self::WINDOW_DAYS));
-
-        /** @var array<int, Line> $matches row index => line */
-        $matches = $this->match($rows, $inPeriod);
 
         $sumBefore = Decimal::add($account->getOpeningBalance() ?? '0', Decimal::sum(array_map(
             static fn (Line $l) => $l->getAmount(),
             array_filter($lines, static fn (Line $l) => $l->getDate() < $from),
         )));
 
-        // A line dated just before the period belongs to it only if the
-        // balance says so: otherwise last month's identical payment, already
-        // imported, would be taken for this month's.
-        $excess = Decimal::sub($sumBefore, $statement['openingBalance']);
-        if ('0' !== $excess) {
-            $matches += $this->matchEarlier($rows, $before, $matches, $excess);
-        }
-        $matches += $this->match(array_diff_key($rows, $matches), $after);
-        ksort($matches);
+        /** @var array<int, Line> $matches row index => line */
+        $matches = array_map(static fn ($c) => $c['line'], DateAmountMatcher::reconcile(
+            array_map(static fn ($row) => ['key' => $row['amount'], 'date' => $row['date']], $rows),
+            array_map(static fn (Line $l) => ['key' => $l->getAmount(), 'date' => $l->getDate(), 'value' => $l->getAmount(), 'line' => $l], $lines),
+            $from,
+            $to,
+            Decimal::sub($sumBefore, $statement['openingBalance']),
+        ));
 
         $matchedIds = [];
         $matched = [];
@@ -251,119 +240,6 @@ class StatementImportService
         $plan['hash'] = hash('sha256', json_encode([$account->getId(), $plan], \JSON_THROW_ON_ERROR));
 
         return $plan;
-    }
-
-    /**
-     * Pair rows with lines of the same amount dated within the window: as
-     * many pairs as possible, then the smallest total date difference,
-     * never crossing in date order.
-     *
-     * @param array<int, array<string, string>> $rows  keyed by row index
-     * @param list<Line>                        $lines in date order
-     *
-     * @return array<int, Line>
-     */
-    private function match(array $rows, array $lines): array
-    {
-        $rowsByAmount = [];
-        foreach ($rows as $i => $row) {
-            $rowsByAmount[$row['amount']][$i] = $row['date'];
-        }
-        $linesByAmount = [];
-        foreach ($lines as $line) {
-            $linesByAmount[$line->getAmount()][] = $line;
-        }
-
-        $matches = [];
-        foreach ($rowsByAmount as $amount => $dates) {
-            $candidates = $linesByAmount[$amount] ?? [];
-            if (!$candidates) {
-                continue;
-            }
-            asort($dates);
-            $indexes = array_keys($dates);
-            $n = \count($indexes);
-            $m = \count($candidates);
-
-            // best[i][j] = [pairs, -total days] for rows i.. and lines j..
-            $best = array_fill(0, $n + 1, array_fill(0, $m + 1, [0, 0]));
-            $take = [];
-            for ($i = $n - 1; $i >= 0; --$i) {
-                for ($j = $m - 1; $j >= 0; --$j) {
-                    $best[$i][$j] = max($best[$i + 1][$j], $best[$i][$j + 1]);
-                    $days = $this->daysBetween($dates[$indexes[$i]], $candidates[$j]->getDate());
-                    if ($days <= self::WINDOW_DAYS) {
-                        $paired = [$best[$i + 1][$j + 1][0] + 1, $best[$i + 1][$j + 1][1] - $days];
-                        if ($paired >= $best[$i][$j]) {
-                            $best[$i][$j] = $paired;
-                            $take[$i][$j] = true;
-                        }
-                    }
-                }
-            }
-            for ($i = 0, $j = 0; $i < $n && $j < $m;) {
-                if (isset($take[$i][$j])) {
-                    $matches[$indexes[$i++]] = $candidates[$j++];
-                } elseif ($best[$i][$j] === $best[$i + 1][$j]) {
-                    ++$i;
-                } else {
-                    ++$j;
-                }
-            }
-        }
-
-        return $matches;
-    }
-
-    /**
-     * The fewest lines dated before the period, latest first, that pair with
-     * unmatched rows and add up to exactly the excess — or none.
-     *
-     * @param list<Line>       $before  in date order
-     * @param array<int, Line> $matches
-     *
-     * @return array<int, Line>
-     */
-    private function matchEarlier(array $rows, array $before, array $matches, string $excess): array
-    {
-        $open = array_diff_key($rows, $matches);
-        $before = array_reverse($before);
-        $steps = 0;
-
-        $search = function (int $start, int $wanted, string $remaining, array $open, array $chosen) use (&$search, &$steps, $before): ?array {
-            if (0 === $wanted) {
-                return '0' === $remaining ? $chosen : null;
-            }
-            for ($k = $start; $k <= \count($before) - $wanted && $steps < self::SEARCH_LIMIT; ++$k) {
-                ++$steps;
-                $line = $before[$k];
-                foreach ($open as $i => $row) {
-                    if ($row['amount'] === $line->getAmount() && $this->daysBetween($line->getDate(), $row['date']) <= self::WINDOW_DAYS) {
-                        $found = $search($k + 1, $wanted - 1, Decimal::sub($remaining, $line->getAmount()), array_diff_key($open, [$i => true]), $chosen + [$i => $line]);
-                        if (null !== $found) {
-                            return $found;
-                        }
-                        break; // the earliest open row is as good as any later one
-                    }
-                }
-            }
-
-            return null;
-        };
-
-        for ($size = 1; $size <= \count($before); ++$size) {
-            $found = $search(0, $size, $excess, $open, []);
-            if (null !== $found) {
-                return $found;
-            }
-        }
-
-        return [];
-    }
-
-    private function daysBetween(string $a, string $b): int
-    {
-        return (int) abs((new \DateTimeImmutable($a))->diff(new \DateTimeImmutable($b))->days);
     }
 
     private function date(mixed $value): string

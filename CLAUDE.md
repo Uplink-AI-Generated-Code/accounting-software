@@ -1136,6 +1136,21 @@ Design: `docs/superpowers/specs/2026-12-12-statement-extractor-and-import-design
 - Preview returns a `hash` of the plan; apply rebuilds the plan in the same
   transaction and returns `409` if it differs.
 
+## Trade import — a platform's history into an investment wrapper
+
+`TradeImportService` (`POST /api/accounts/{id}/trades/preview` and `/trades`,
+UI in `src/components/TradeImport.jsx`) takes the JSON written by the
+extractor's `trades` command into an `investment-parent` wrapper. Design:
+`docs/superpowers/specs/2026-12-12-trade-import-design.md`.
+
+- It creates the cash and per-instrument subaccounts and symbols it needs
+  (server-generated ids), and adds linked pairs; deposits and withdrawals are
+  standalone. It links only lines it adds itself.
+- Like the statement import, it never deletes, unlinks or changes an amount,
+  and matches on amounts and dates only (`DateAmountMatcher`, shared by both).
+- A trade with a zero amount gets no `cashValue`: a zero one would mark the
+  holding's whole portfolio value to nothing.
+
 ## The active tax year — always computed, never stored
 
 **A single ledger-project database belongs to exactly one UK tax year,

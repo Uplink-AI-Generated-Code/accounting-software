@@ -1,0 +1,230 @@
+<?php
+
+namespace App\Tests\Service;
+
+use App\Entity\Account;
+use App\Entity\Currency;
+use App\Money\Decimal;
+use App\Service\LedgerStateService;
+use App\Service\StalePlanException;
+use App\Service\TradeImportService;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+class TradeImportServiceTest extends KernelTestCase
+{
+    private const FUND = 'GB0000000001';
+
+    private EntityManagerInterface $em;
+    private LedgerStateService $state;
+    private TradeImportService $import;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $c = static::getContainer();
+        $this->em = $c->get(EntityManagerInterface::class);
+        $this->state = $c->get(LedgerStateService::class);
+        $this->import = $c->get(TradeImportService::class);
+        $conn = $this->em->getConnection();
+        foreach (['line_tag', 'line', 'transactions'] as $t) {
+            $conn->executeStatement("DELETE FROM $t");
+        }
+        $conn->executeStatement('DELETE FROM account WHERE parent_id IS NOT NULL');
+        $conn->executeStatement('DELETE FROM account');
+        $conn->executeStatement('DELETE FROM symbol');
+        if (!$this->em->getRepository(Currency::class)->find('GBP')) {
+            $this->em->persist((new Currency())->setCode('GBP')->setScale(2));
+            $this->em->flush();
+        }
+        $this->state->upsertAccount('wrapper', ['name' => 'Platform', 'type' => 'investment-parent']);
+        $this->state->upsertAccount('fees', ['name' => 'Fees', 'type' => 'expense', 'currency' => 'GBP']);
+        $this->state->upsertAccount('dividends', ['name' => 'Dividends', 'type' => 'income', 'currency' => 'GBP']);
+    }
+
+    private function wrapper(string $id = 'wrapper'): Account
+    {
+        return $this->em->getRepository(Account::class)->find($id);
+    }
+
+    /**
+     * @param list<array<string, string>> $events
+     * @param array<string, mixed>        $opening
+     */
+    private function file(array $events, array $opening = ['cash' => '0', 'holdings' => []]): array
+    {
+        $cash = $opening['cash'];
+        $units = array_column($opening['holdings'], 'units', 'instrument');
+        foreach ($events as $i => &$event) {
+            $event += ['id' => "R$i", 'description' => "bank $i"];
+            $cash = Decimal::add($cash, $event['amount']);
+            if (isset($event['units'])) {
+                $event += ['instrument' => self::FUND];
+                $units[$event['instrument']] = Decimal::add($units[$event['instrument']] ?? '0', $event['units']);
+            }
+        }
+        unset($event);
+        $dates = array_column($events, 'date');
+
+        return [
+            'version' => 1, 'kind' => 'trades', 'currency' => 'GBP',
+            'period' => ['from' => min($dates), 'to' => max($dates)],
+            'opening' => $opening,
+            'closing' => ['cash' => $cash, 'holdings' => array_map(static fn ($u, $k) => ['instrument' => $k, 'units' => $u], $units, array_keys($units))],
+            'instruments' => [['id' => self::FUND, 'name' => 'Example Fund', 'currency' => 'GBP']],
+            'events' => $events,
+        ];
+    }
+
+    private static function event(string $date, string $type, string $amount, ?string $units = null): array
+    {
+        return ['date' => $date, 'type' => $type, 'amount' => $amount] + (null === $units ? [] : ['units' => $units]);
+    }
+
+    private function history(): array
+    {
+        return $this->file([
+            self::event('2026-05-01', 'deposit', '100'),
+            self::event('2026-05-02', 'buy', '-30', '3'),
+            self::event('2026-05-03', 'sell', '11', '-1'),
+            self::event('2026-05-04', 'fee', '-0.5'),
+            self::event('2026-05-05', 'dividend', '0.25'),
+        ]);
+    }
+
+    private function run_(array $file, array $options = [], string $wrapper = 'wrapper'): array
+    {
+        $plan = $this->import->preview($this->wrapper($wrapper), $file, $options);
+        $this->import->apply($this->wrapper($wrapper), $file, $options, $plan['hash']);
+
+        return $plan;
+    }
+
+    /** @return array<string, array<string, mixed>> account name => its stats */
+    private function accounts(): array
+    {
+        $this->em->clear();
+
+        return array_column($this->state->accountsWithStats(), null, 'name');
+    }
+
+    private function lineCount(): int
+    {
+        return (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM line');
+    }
+
+    public function testFirstImportCreatesTheAccountsAndLinkedPairs(): void
+    {
+        $plan = $this->run_($this->history());
+
+        self::assertSame(['Cash', 'Example Fund'], array_column($plan['newAccounts'], 'name'));
+        $accounts = $this->accounts();
+        self::assertSame('80.75', $accounts['Cash']['balance']);
+        self::assertSame('2', $accounts['Example Fund']['balance']);
+        self::assertSame('20', $accounts['Example Fund']['costBasis']);
+        self::assertSame('0.5', $accounts['Fees']['balance']);
+        self::assertSame('-0.25', $accounts['Dividends']['balance']);
+        // Everything but the deposit is balanced and linked.
+        self::assertSame(1, $accounts['Cash']['imbalancedLineCount']);
+        self::assertArrayNotHasKey('imbalancedLineCount', $accounts['Example Fund']);
+    }
+
+    public function testASecondImportAndALongerFileOnlyAddWhatIsNew(): void
+    {
+        $this->run_($this->history());
+        $count = $this->lineCount();
+        $again = $this->run_($this->history());
+        self::assertSame([], $again['added']);
+        self::assertSame([], $again['unlinked']);
+        self::assertSame([], $again['newAccounts']);
+        self::assertSame($count, $this->lineCount());
+
+        $longer = $this->history();
+        $events = $longer['events'];
+        $events[] = self::event('2026-05-06', 'fee', '-0.25');
+        $plan = $this->run_($this->file($events));
+        self::assertCount(1, $plan['added']);
+        // The fee account is the one the earlier fee is linked to.
+        self::assertSame('fees', $plan['counters']['fee']['id']);
+        self::assertSame($count + 2, $this->lineCount());
+    }
+
+    public function testOpeningPositionSetsNewAccountsAndMustMatchExistingOnes(): void
+    {
+        $opening = ['cash' => '5', 'holdings' => [['instrument' => self::FUND, 'units' => '3', 'cost' => '30']]];
+        $this->run_($this->file([self::event('2026-05-03', 'sell', '11', '-1')], $opening));
+        $accounts = $this->accounts();
+        self::assertSame('16', $accounts['Cash']['balance']);
+        self::assertSame('2', $accounts['Example Fund']['balance']);
+        self::assertSame('20', $accounts['Example Fund']['costBasis']);
+
+        $wrong = $this->file([self::event('2026-05-10', 'sell', '11', '-1')], ['cash' => '9', 'holdings' => [['instrument' => self::FUND, 'units' => '7', 'cost' => '70']]]);
+        $plan = $this->import->preview($this->wrapper(), $wrong);
+        self::assertCount(2, $plan['problems']);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->import->apply($this->wrapper(), $wrong, [], $plan['hash']);
+    }
+
+    public function testTypedDepositAndTradeAreMatchedAndKeepTheirDescriptions(): void
+    {
+        $this->state->upsertAccount('cash', ['name' => 'Money', 'type' => 'asset', 'currency' => 'GBP', 'parentId' => 'wrapper']);
+        $this->state->applyLedgerOperations([
+            ['op' => 'createLine', 'accountId' => 'cash', 'amount' => '100', 'date' => '2026-04-29', 'description' => 'top up'],
+        ]);
+        $file = $this->file([self::event('2026-05-01', 'deposit', '100'), self::event('2026-05-02', 'buy', '-30', '3')]);
+        $plan = $this->run_($file);
+
+        self::assertCount(1, $plan['matched']);
+        self::assertCount(1, $plan['added']);
+        $dates = $this->em->getConnection()->fetchAllKeyValue("SELECT description, date FROM line WHERE account_id = 'cash'");
+        self::assertSame(['top up' => '2026-05-01', 'bank 1' => '2026-05-02'], $dates);
+    }
+
+    public function testATradeThatCostNothingGetsNoCashSide(): void
+    {
+        $this->run_($this->file([
+            self::event('2026-05-01', 'deposit', '30'),
+            self::event('2026-05-02', 'buy', '-30', '3'),
+            self::event('2026-05-03', 'buy', '0', '0.001'),
+        ]));
+
+        $fund = $this->accounts()['Example Fund'];
+        self::assertSame('3.001', $fund['balance']);
+        self::assertSame('30.01', Decimal::round($fund['portfolioValue'], 2));
+        self::assertSame([], $this->run_($this->file([
+            self::event('2026-05-01', 'deposit', '30'),
+            self::event('2026-05-02', 'buy', '-30', '3'),
+            self::event('2026-05-03', 'buy', '0', '0.001'),
+        ]))['added']);
+    }
+
+    public function testAnIsaWrapperNeedsIsaIncomeAndTagsItsAccounts(): void
+    {
+        $this->state->upsertAccount('isa', ['name' => 'ISA', 'type' => 'investment-parent', 'isaKind' => 'stocks-shares-isa']);
+        $file = $this->file([self::event('2026-05-05', 'dividend', '1')]);
+        $plan = $this->import->preview($this->wrapper('isa'), $file);
+        self::assertSame(['Choose an account for dividends and interest.'], $plan['problems']);
+
+        $this->state->upsertAccount('isa-div', ['name' => 'ISA income', 'type' => 'isa-income', 'currency' => 'GBP']);
+        $this->run_($file, [], 'isa');
+        self::assertSame('stocks-shares-isa', $this->accounts()['Cash']['isaKind']);
+    }
+
+    public function testAChangeSinceThePreviewIsRefused(): void
+    {
+        $plan = $this->import->preview($this->wrapper(), $this->history());
+        $this->state->upsertAccount('cash', ['name' => 'Money', 'type' => 'asset', 'currency' => 'GBP', 'parentId' => 'wrapper']);
+
+        $this->expectException(StalePlanException::class);
+        $this->import->apply($this->wrapper(), $this->history(), [], $plan['hash']);
+    }
+
+    public function testAnInconsistentFileIsRefused(): void
+    {
+        $file = $this->history();
+        $file['closing']['cash'] = '1';
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->import->preview($this->wrapper(), $file);
+    }
+}

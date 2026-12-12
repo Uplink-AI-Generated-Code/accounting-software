@@ -93,6 +93,16 @@ export function applyStatementImport(accountId, file, hash) {
   return request(`/api/accounts/${encodeURIComponent(accountId)}/import`, { method: "POST", ...jsonBody({ file, hash }) });
 }
 
+// Trade file import into an investment wrapper, see
+// components/TradeImport.jsx. Same preview/hash/apply shape as statements.
+export function previewTradeImport(accountId, file, options) {
+  return request(`/api/accounts/${encodeURIComponent(accountId)}/trades/preview`, { method: "POST", ...jsonBody({ file, options }) });
+}
+
+export function applyTradeImport(accountId, file, options, hash) {
+  return request(`/api/accounts/${encodeURIComponent(accountId)}/trades`, { method: "POST", ...jsonBody({ file, options, hash }) });
+}
+
 // mode: "mirrored" (default) or "direct" — see lib/matching.js's old
 // getComparableAmount vs getDirectComparableAmount for what these meant
 // client-side; the same distinction now lives in the backend's
