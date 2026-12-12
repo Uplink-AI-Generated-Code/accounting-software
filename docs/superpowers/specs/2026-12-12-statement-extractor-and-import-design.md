@@ -157,8 +157,9 @@ Known splits:
   all of it.
 
 **Markers.** `start`, `pageEnd` and `end` each match either a text found in
-a row or a header row. `pageEnd` stops reading until the next `start` match
-or the next page.
+a row or a header row. `start` may be a list. A `start` or `end` text marker
+records the balance printed on its row, from the column its `balance` names.
+`pageEnd` stops reading until the next `start` match or the next page.
 
 **Named options.** Bank quirks are options built into the extractor, not
 code stored beside the statements:
@@ -166,18 +167,24 @@ code stored beside the statements:
 | Quirk | Option | Used by |
 |---|---|---|
 | Year on its own row | `date.year: "year-row"` | Nationwide current |
-| Year from a section title | `date.year: "section-title"` | Santander |
-| Year from the statement date | `date.year: "statement-date"` | Clarity |
+| Year from the statement date or period | `date.year: "statement-date"` | Santander, Clarity |
 | Year on some dates only, rolling over in December | `date.year: "carried"` | RBS, Virgin Money |
 | Letters spaced apart | `date.repairSpacing` | Nationwide current |
-| Signed single amount, or `CR` suffix | `amounts: "signed"`, `"cr-suffix"` | card statements |
-| Foreign amount on the next row | `exchangeRow` | Clarity, Nationwide Select |
-| Description lines before the amount | `continuation: "before"` | RBS, Virgin Money |
+| Other text in the same item as the date | `date.ignorePrefix`, `date.ignoreSuffix` | HSBC, First Direct, Clarity, RBS |
+| Signed single amount, or `CR` suffix | `amounts: "signed"`, `"cr-suffix"` | Chase, Clarity |
+| Foreign amount on the next row | `exchangeRow` | Clarity |
+| Description lines before the amount | `continuation: "before"` | HSBC, First Direct, RBS, Virgin Money |
 | Small-font detail lines | `continuationMaxHeight` | Revolut |
 
-This table is a starting list, taken from the existing parsers. A bank that
-does not fit may keep its own code at first, selected with
-`"parser": "<name>"` in its layout.
+No bank needed code of its own.
+
+A line whose date cannot be read, and which has no amount, ends the table.
+Where the layout has an `end` marker it is only skipped, since adverts and
+notes appear inside some tables. Lines made only of single characters are
+decoration and are ignored.
+
+A folder can need several layouts that alternate, where statements were
+downloaded sometimes as PDFs and sometimes printed from the website.
 
 ### Amounts
 
@@ -223,9 +230,10 @@ In this order:
 4. Compute `openingBalance` (before any transaction in the range) and
    `closingBalance` (after all of them).
 
-A statement that yields no rows is an error, and so is a row with an amount
-and an unreadable date. Silently returning less is how a changed layout
-would otherwise slip through.
+A statement that yields neither a row nor a balance is an error, and so is a
+row with an amount and an unreadable date. Silently returning less is how a
+changed layout would otherwise slip through. A quiet month, which still prints
+a balance, is a warning.
 
 Card statements do not always list rows in date order, so clipping filters
 rows rather than cutting the list at one point.
