@@ -210,6 +210,42 @@ class TradeImportServiceTest extends KernelTestCase
         self::assertSame('stocks-shares-isa', $this->accounts()['Cash']['isaKind']);
     }
 
+    public function testTransfersBetweenIsasAreLinkedWhicheverSideIsImportedSecond(): void
+    {
+        $this->state->upsertAccount('isa', ['name' => 'Stocks', 'type' => 'investment-parent', 'isaKind' => 'stocks-shares-isa']);
+        $this->state->upsertAccount('cash-isa', ['name' => 'Cash ISA', 'type' => 'asset', 'currency' => 'GBP', 'isaKind' => 'cash-isa']);
+        $this->state->upsertAccount('isa-int', ['name' => 'ISA interest', 'type' => 'isa-income', 'currency' => 'GBP']);
+        $cashFile = $this->file([self::event('2026-05-01', 'deposit', '100'), self::event('2026-05-02', 'interest', '0.01'), self::event('2026-05-03', 'withdrawal', '-40')]);
+        $cashFile['instruments'] = [];
+        $stocksFile = $this->file([self::event('2026-05-03', 'deposit', '40')]);
+        $stocksFile['instruments'] = [];
+
+        self::assertSame([], $this->run_($cashFile, [], 'cash-isa')['transfers']);
+        $plan = $this->run_($stocksFile, [], 'isa');
+        self::assertSame(['Cash ISA'], array_column($plan['transfers'], 'accountName'));
+
+        $accounts = $this->accounts();
+        self::assertSame('60.01', $accounts['Cash ISA']['balance']);
+        self::assertSame('-0.01', $accounts['ISA interest']['balance']);
+        // Only the deposit from the bank is left unlinked.
+        self::assertSame(1, $accounts['Cash ISA']['imbalancedLineCount']);
+        self::assertArrayNotHasKey('imbalancedLineCount', $accounts['Cash']);
+        self::assertSame([], $this->run_($cashFile, [], 'cash-isa')['added']);
+        self::assertSame([], $this->run_($stocksFile, [], 'isa')['transfers']);
+    }
+
+    public function testASecurityFileNeedsAWrapperAndUsesItsTicker(): void
+    {
+        $file = $this->history();
+        $file['instruments'][0]['ticker'] = 'exa';
+        $this->run_($file);
+        self::assertSame('EXA', $this->accounts()['Example Fund']['symbolTicker']);
+
+        $this->state->upsertAccount('plain', ['name' => 'Plain', 'type' => 'asset', 'currency' => 'GBP']);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->import->preview($this->wrapper('plain'), $file);
+    }
+
     public function testAChangeSinceThePreviewIsRefused(): void
     {
         $plan = $this->import->preview($this->wrapper(), $this->history());

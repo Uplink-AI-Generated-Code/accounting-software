@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { C } from "../lib/theme";
 import { fmt, fmtDate, displayAccountName } from "../lib/format";
+import { isNegative } from "../lib/decimal";
 import { previewTradeImport, applyTradeImport } from "../api";
 import { ModalShell } from "./ui";
 
 const KINDS = { fee: "Fees", income: "Dividends and interest", bonus: "Bonuses" };
 const OPTION = { fee: "feeAccountId", income: "incomeAccountId", bonus: "bonusAccountId" };
 
-// Import of a trade file into one investment wrapper: pick the file, choose
+// Import of a trade file into an investment wrapper, or into a cash ISA for a
+// file with no securities: pick the file, choose
 // the fee and income accounts, look at what would change, confirm. All
 // matching is server-side (see TradeImportService) — this only shows the plan.
 export function TradeImport({ wrapper, accounts, onClose, onImported }) {
@@ -75,7 +77,7 @@ export function TradeImport({ wrapper, accounts, onClose, onImported }) {
     return account.subtype ? `${displayAccountName(account)} (${account.subtype})` : displayAccountName(account);
   };
   const moved = plan ? plan.matched.filter((m) => m.date !== m.previousDate).length : 0;
-  const nothingToDo = plan && plan.newAccounts.length === 0 && plan.added.length === 0 && moved === 0;
+  const nothingToDo = plan && plan.newAccounts.length === 0 && plan.added.length === 0 && plan.transfers.length === 0 && moved === 0;
   const blocked = busy || !plan || plan.problems.length > 0 || nothingToDo;
 
   const list = (items, key, render) => (
@@ -133,6 +135,12 @@ export function TradeImport({ wrapper, accounts, onClose, onImported }) {
             <>
               <div style={{ ...heading, color: C.debit }}>Not in the file, left as they are</div>
               {list(plan.flagged, (l) => l.lineId, (l) => row(l.date, `${l.accountName}: ${l.description}`, l.units ? `${l.amount} units` : money(l.amount)))}
+            </>
+          )}
+          {plan.transfers.length > 0 && (
+            <>
+              <div style={heading}>Transfers to link with your other ISAs</div>
+              {list(plan.transfers, (t) => t.event, (t) => row(t.date, `${isNegative(t.amount) ? "To" : "From"} ${t.accountName}`, money(t.amount)))}
             </>
           )}
           {plan.unlinked.length > 0 && (

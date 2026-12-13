@@ -180,14 +180,14 @@ out of `StatementImportService` into a class both use.
 | Cash | The wrapper's `asset` subaccount in the file's currency. If there is none, one is created. If there are several, `options` names one. |
 | Each instrument | The wrapper's `investment` subaccount whose symbol is (ISIN, currency). If there is none, it is created, with the symbol if that is missing too. |
 | Fees | An `expense` account named in `options`. |
-| Dividends and interest | An `income` account named in `options`, or `isa-income` when the wrapper is a Stocks & Shares ISA. |
+| Dividends and interest | An `income` account named in `options`, or `isa-income` when the target is an ISA. |
 | Bonuses | An `income` account named in `options`. |
 
 The fee and income accounts must be in the file's currency. The page
 preselects the account that earlier imported lines of that kind are linked to,
 so they are picked once and nothing new is stored.
 
-A created symbol has the ISIN as its ticker, the instrument's name, and 4
+A created symbol has the instrument's `ticker`, or its ISIN if it has none, the instrument's name, and 4
 decimals. A created account takes the instrument's name, the wrapper as
 parent, the wrapper's ISA kind if it has one, and `openingBalance` and
 `openingBalanceCashValue` from `opening`. The server generates its id.
@@ -222,7 +222,7 @@ A matched line keeps its description, tags and links, and takes the file's
 date. So does the cash line it is linked to, if the amounts agree.
 
 The import never deletes a line, unlinks, changes an amount, or links lines
-that already exist. A trade matched to a standalone unit line still needs its
+that already exist, except for transfers between ISAs (see Trading 212). A trade matched to a standalone unit line still needs its
 cash movement: it is matched or added on the cash account, left unlinked, and
 listed in the preview for linking by hand.
 
@@ -231,13 +231,14 @@ event is flagged and left alone.
 
 ### Refused outright
 
-- An account that is not an `investment-parent`, or an unknown file version or
+- An account that is neither an `investment-parent` nor an `asset` account, an
+  `asset` account given a file with instruments, or an unknown file version or
   kind.
 - A file whose events do not lead from `opening` to `closing`.
 - A buy or sell whose instrument is not listed, or a sign that does not fit
   the type.
 - A period outside the active database's tax year.
-- A Stocks & Shares ISA wrapper with a file that is not in GBP.
+- An ISA with a file that is not in GBP.
 - A missing fee or income account that the file needs.
 - A position before `period.from` that differs from `opening`: cash, or the
   units of any instrument account that already exists, counting its opening
@@ -263,17 +264,35 @@ contributions typed by hand match the file's deposits.
 
 ## Trading 212
 
-A second converter, built after Wealthify works, into the same format.
+The second converter. Its history exports give the ISIN, ticker, units, the
+price in its own currency and the pounds moved, so it needs no name map:
+`trades.json` holds only the version and platform. Each ISA has its own folder
+and its own exports.
 
-- **Cost is what was paid.** A share priced in dollars or euros but bought
-  with pounds is an instrument in GBP, with the pound amount as `amount` and
-  the foreign side in `exchangeAmount`. The ledger's cost basis assumes one
-  currency per holding.
-- **Currency conversion fees** are part of the cost of the trade.
-- **It needs the history CSV** for the Stocks ISA, which has to be downloaded.
-  Its columns are not yet checked. PDFs are not a substitute.
-- **Cash ISA** holds no securities and can use this format or the statement
-  import. Decide when its converter is written.
+- `Market`, `Limit` and `Stop` buys and sells are `buy` and `sell`; `Deposit`,
+  `Withdrawal`, `Interest on cash` and `Dividend (…)` map to the obvious types.
+  Any other action stops the run. No export seen so far contains a sale.
+- **Cost is what was paid.** `Total` includes conversion fees and stamp duty,
+  so the pound amount is the cost. A price in dollars or euros is kept in
+  `exchangeAmount`; a price in pence needs none.
+- Exports are merged by `ID`. Dividends have none, so their time, ISIN and
+  amount stand in.
+- Units have ten decimal places and are exact: the Wealthify rounding rule
+  does not apply.
+- Dividends are the net amount received. Withholding tax is not recorded.
+- An instrument carries its `ticker`, which becomes the ledger symbol.
+
+**A Cash ISA** holds no securities. Its export converts to the same format with
+no instruments, and imports into the `asset` account itself, so that interest
+is linked to the income account. The statement import would leave it unlinked,
+where it counts towards the allowance.
+
+**Transfers between ISAs.** Money moved from one of the holder's ISAs to another
+is not a new subscription, but only if the two sides are linked. When the
+target is an ISA, a deposit or withdrawal is linked to an unlinked line on
+another ISA account with the opposite amount on the same date. This works in
+whichever order the two accounts are imported. The preview lists every such
+link. It is the one case where the import links a line that already exists.
 
 ## Testing
 
@@ -296,11 +315,11 @@ A second converter, built after Wealthify works, into the same format.
 2. Import in ledger-project.
 3. A trial on copies of the real databases, one tax year at a time, oldest
    first.
-4. Trading 212 converter.
+4. Trading 212 converter, Cash ISA targets and transfer linking.
 
 ## Decisions
 
-- **ISIN as ticker**, since funds have no ticker.
+- **ISIN as ticker** for funds, which have none; the real ticker otherwise.
 - **One account per instrument**, as the ledger requires.
 - **The converter computes the opening position and cost** from the full
   history.

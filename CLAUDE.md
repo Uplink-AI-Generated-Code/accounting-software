@@ -1106,6 +1106,8 @@ since they're pure and only need the account list, which is loaded anyway.
   *any* flexible ISA, older money only back into the same one. Don't
   simplify this back to `deposits - withdrawals` — that was tried and
   produced wrong (negative) numbers when a withdrawal wasn't replaced.
+- A transfer between two flexible ISAs carries this year's money across as
+  this year's; money within one wrapper (a purchase) isn't a transfer at all.
 - **This is the one algorithm in the app with test coverage**
   (`backend/tests/Service/IsaAllowanceServiceTest.php`) — non-flexible
   deposits/withdrawals, a transfer between two own ISAs, a flexible
@@ -1140,12 +1142,15 @@ Design: `docs/superpowers/specs/2026-12-12-statement-extractor-and-import-design
 
 `TradeImportService` (`POST /api/accounts/{id}/trades/preview` and `/trades`,
 UI in `src/components/TradeImport.jsx`) takes the JSON written by the
-extractor's `trades` command into an `investment-parent` wrapper. Design:
+extractor's `trades` command into an `investment-parent` wrapper, or, for a
+file with no instruments, into a cash account (a Cash ISA). Design:
 `docs/superpowers/specs/2026-12-12-trade-import-design.md`.
 
 - It creates the cash and per-instrument subaccounts and symbols it needs
   (server-generated ids), and adds linked pairs; deposits and withdrawals are
-  standalone. It links only lines it adds itself.
+  standalone. It links only lines it adds itself, except for a transfer between
+  two of the user's ISAs: an unlinked line on another ISA account with the
+  opposite amount on the same day is linked, so it doesn't count as new money.
 - Like the statement import, it never deletes, unlinks or changes an amount,
   and matches on amounts and dates only (`DateAmountMatcher`, shared by both).
 - A trade with a zero amount gets no `cashValue`: a zero one would mark the

@@ -12,14 +12,15 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Brings a trade file (a platform's cash and holdings history, written by the
- * extractor's `trades` command) into one investment wrapper: a cash
- * subaccount, one investment subaccount per instrument, and the fee and income
- * accounts chosen at import. See
+ * extractor's `trades` command) into one investment wrapper — a cash
+ * subaccount and one investment subaccount per instrument — or, for a file with
+ * no instruments, into one cash account. Fee and income accounts are chosen at
+ * import. See
  * docs/superpowers/specs/2026-12-12-trade-import-design.md.
  *
  * An import only ever adds accounts and lines, or changes a matched line's date
- * and `order`. It never deletes or unlinks, changes an amount, or links lines
- * that already exist.
+ * and `order`. It never deletes or unlinks or changes an amount. It links only
+ * what it adds, except for money moved between the holder's own ISAs.
  */
 class TradeImportService
 {
@@ -49,6 +50,7 @@ class TradeImportService
      * What an import would do, without doing it.
      *
      * @param array<string, mixed> $file
+     * @param Account              $wrapper an investment wrapper, or the cash account itself
      * @param array<string, mixed> $options cashAccountId, feeAccountId, incomeAccountId, bonusAccountId
      *
      * @return array<string, mixed> the plan, including its own `hash`
@@ -82,15 +84,23 @@ class TradeImportService
     /** Checks the file on its own terms and returns it normalised. */
     private function parse(Account $wrapper, array $file): array
     {
-        if ('investment-parent' !== $wrapper->getType()) {
-            throw new \InvalidArgumentException('Trades can only be imported into an investment wrapper.');
+        if (!\in_array($wrapper->getType(), ['investment-parent', 'asset'], true)) {
+            throw new \InvalidArgumentException('Trades can only be imported into an investment wrapper or a cash account.');
         }
         if (1 !== ($file['version'] ?? null) || 'trades' !== ($file['kind'] ?? null) || !\is_array($file['events'] ?? null)) {
             throw new \InvalidArgumentException('This is not a trade file (version 1).');
         }
         $currency = $this->currency($file['currency'] ?? null)->getCode();
-        if ('stocks-shares-isa' === $wrapper->getIsaKind() && 'GBP' !== $currency) {
+        if ($wrapper->getIsaKind() && 'GBP' !== $currency) {
             throw new \InvalidArgumentException('ISA accounts must be denominated in GBP.');
+        }
+        if ('asset' === $wrapper->getType()) {
+            if ($wrapper->getCurrency()?->getCode() !== $currency) {
+                throw new \InvalidArgumentException(sprintf('The file is in %s, this account is not.', $currency));
+            }
+            if ($file['instruments'] ?? []) {
+                throw new \InvalidArgumentException('This file holds securities: import it into an investment wrapper.');
+            }
         }
         $from = $this->date($file['period']['from'] ?? null);
         $to = $this->date($file['period']['to'] ?? null);
@@ -101,7 +111,11 @@ class TradeImportService
             if (($raw['currency'] ?? null) !== $currency) {
                 throw new \InvalidArgumentException(sprintf('Instrument "%s" is not in %s.', $id, $currency));
             }
-            $instruments[$id] = ['ticker' => strtoupper($id), 'name' => $this->text($raw['name'] ?? null, 'instrument name', 255)];
+            $ticker = strtoupper($this->text($raw['ticker'] ?? $id, 'ticker', 32));
+            if (\in_array($ticker, array_column($instruments, 'ticker'), true)) {
+                throw new \InvalidArgumentException(sprintf('Two instruments share the ticker "%s".', $ticker));
+            }
+            $instruments[$id] = ['ticker' => $ticker, 'name' => $this->text($raw['name'] ?? null, 'instrument name', 255)];
         }
 
         $opening = ['cash' => $this->amount($file['opening']['cash'] ?? null), 'holdings' => []];
@@ -178,7 +192,9 @@ class TradeImportService
         $warnings = [];
 
         // Which account plays which part; null means it is to be created.
-        $cashAccounts = array_values(array_filter($children, static fn (Account $a) => 'asset' === $a->getType() && $a->getCurrency()?->getCode() === $currency));
+        $cashAccounts = 'asset' === $wrapper->getType()
+            ? [$wrapper]
+            : array_values(array_filter($children, static fn (Account $a) => 'asset' === $a->getType() && $a->getCurrency()?->getCode() === $currency));
         $cash = 1 === \count($cashAccounts) ? $cashAccounts[0] : null;
         if (\count($cashAccounts) > 1) {
             $cash = array_values(array_filter($cashAccounts, static fn (Account $a) => $a->getId() === ($options['cashAccountId'] ?? null)))[0] ?? null;
@@ -334,6 +350,8 @@ class TradeImportService
             }
         }
 
+        $transfers = $this->transfers($wrapper, $children, $currency, $events, $cashMatch);
+
         $added = [];
         $unlinked = [];
         $matched = [];
@@ -384,6 +402,13 @@ class TradeImportService
             'newAccounts' => $accounts,
             'added' => $added,
             'matched' => $matched,
+            'transfers' => array_values(array_map(static fn (int $i, Line $l) => [
+                'event' => $i,
+                'date' => $events[$i]['date'],
+                'amount' => $events[$i]['amount'],
+                'accountName' => $l->getAccount()->getName(),
+                'lineId' => $l->getId(),
+            ], array_keys($transfers), $transfers)),
             'unlinked' => $unlinked,
             'flagged' => $flagged,
             'holdings' => $holdings,
@@ -407,6 +432,7 @@ class TradeImportService
             'fundMatch' => $fundMatch,
             'cashMatch' => $cashMatch,
             'flagged' => $flagged,
+            'transfers' => $transfers,
         ]];
     }
 
@@ -474,6 +500,12 @@ class TradeImportService
                     $transaction->addLine($added);
                 }
             }
+            if (isset($work['transfers'][$i])) {
+                $transaction = (new Transaction())->setId(bin2hex(random_bytes(8)));
+                $this->em->persist($transaction);
+                $transaction->addLine($cashLine);
+                $transaction->addLine($work['transfers'][$i]);
+            }
             foreach ([$unitLine, $cashLine] as $own) {
                 if ($own) {
                     $own->setDate($event['date']);
@@ -509,6 +541,49 @@ class TradeImportService
     }
 
     /**
+     * The other side of money moved between two of the holder's ISAs: an
+     * unlinked line on another ISA account with the opposite amount on the same
+     * day. Left unlinked, each side would count as new money or a withdrawal.
+     *
+     * @return array<int, Line> event index => the other account's line
+     */
+    private function transfers(Account $target, array $children, string $currency, array $events, array $cashMatch): array
+    {
+        if (!$target->getIsaKind()) {
+            return [];
+        }
+        $own = [$target->getId() => true];
+        foreach ($children as $child) {
+            $own[$child->getId()] = true;
+        }
+
+        $transfers = [];
+        $taken = [];
+        foreach ($events as $i => $event) {
+            if (!\in_array($event['type'], ['deposit', 'withdrawal'], true) || '0' === $event['amount']) {
+                continue;
+            }
+            // A cash line already here and linked has its other side.
+            if (isset($cashMatch[$i]) && null !== $cashMatch[$i]->getTransaction()) {
+                continue;
+            }
+            $others = $this->em->getRepository(Line::class)->findBy(['date' => $event['date'], 'amount' => Decimal::neg($event['amount'])], ['id' => 'ASC']);
+            foreach ($others as $line) {
+                $account = $line->getAccount();
+                if (isset($taken[$line->getId()]) || isset($own[$account->getId()]) || null !== $line->getTransaction()
+                    || !$account->getIsaKind() || 'asset' !== $account->getType() || $account->getCurrency()?->getCode() !== $currency) {
+                    continue;
+                }
+                $taken[$line->getId()] = true;
+                $transfers[$i] = $line;
+                break;
+            }
+        }
+
+        return $transfers;
+    }
+
+    /**
      * The account for one kind of counter line: the one asked for, else the
      * one this file's already imported movements of that kind are linked to,
      * else the only one there is.
@@ -519,7 +594,7 @@ class TradeImportService
     {
         $type = match ($kind) {
             'fee' => 'expense',
-            'income' => 'stocks-shares-isa' === $wrapper->getIsaKind() ? 'isa-income' : 'income',
+            'income' => $wrapper->getIsaKind() ? 'isa-income' : 'income',
             default => 'income',
         };
         $choices = array_values(array_map(

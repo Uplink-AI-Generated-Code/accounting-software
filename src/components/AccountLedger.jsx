@@ -9,6 +9,7 @@ import { dateOutsideTaxYear, taxYearBounds } from "../lib/isa";
 import { buildSaveOperations, buildUnlinkOperations, buildDeleteOperations, buildReorderOperations } from "../lib/ledgerOperations";
 import { blankOtherLine, useOtherLines, OtherLinesEditor } from "./otherLines";
 import { StatementImport } from "./StatementImport";
+import { TradeImport } from "./TradeImport";
 import { useAccountLedger } from "./useAccountLedger";
 import { useMatchCandidates } from "./useMatchCandidates";
 import { useLedgerRowAnimation } from "./useLedgerRowAnimation";
@@ -47,6 +48,7 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
   const [draftError, setDraftError] = useState("");
   const [view, setView] = useState("ledger");
   const [importing, setImporting] = useState(false);
+  const [importingTrades, setImportingTrades] = useState(false);
 
   // This account's own records — fetched on mount and whenever the
   // account changes, discarded on navigating away. reload() is called
@@ -372,6 +374,11 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
               <FileUp size={14} /> Import statement
             </button>
           )}
+          {account.type === "asset" && account.isaKind && (
+            <button onClick={() => setImportingTrades(true)} disabled={!!draft || !loaded} className="flex items-center gap-1.5 px-3 py-1.5 rounded" style={{ border: `1px solid ${C.line}`, fontSize: 13, color: draft || !loaded ? C.inkFaint : C.ink }}>
+              <FileUp size={14} /> Import trades
+            </button>
+          )}
           <button
             onClick={() => { setDraft(blankDraft()); setDraftError(""); }}
             disabled={!!draft || !loaded}
@@ -382,6 +389,10 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
           </button>
         </div>
       </div>
+
+      {importingTrades && (
+        <TradeImport wrapper={account} accounts={accounts} onClose={() => setImportingTrades(false)} onImported={() => onStatementImported().then(reload)} />
+      )}
 
       {importing && (
         <StatementImport account={account} onClose={() => setImporting(false)} onImported={() => onStatementImported().then(reload)} />

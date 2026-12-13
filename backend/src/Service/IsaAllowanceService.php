@@ -107,7 +107,11 @@ class IsaAllowanceService
 
             $events = [];
             foreach ($transactions as $t) {
-                foreach ($t['lines'] as $line) {
+                // The sending side of a transfer first, so the receiving side
+                // knows how much of it was this year's money.
+                $lines = $t['lines'];
+                usort($lines, fn ($a, $b) => ($this->contributionAmount($a, $accounts) ?? new Number(0)) <=> ($this->contributionAmount($b, $accounts) ?? new Number(0)));
+                foreach ($lines as $line) {
                     $product = $accountToProduct[$line['accountId']] ?? null;
                     if (!$product) {
                         continue;
@@ -121,7 +125,7 @@ class IsaAllowanceService
                     }
                     if ($this->isExternalLine($t, $line, $accounts)) {
                         $events[] = ['date' => $line['date'], 'type' => 'external', 'amount' => $amount, 'product' => $product];
-                    } elseif ($this->isIsaTransferLine($t, $line, $accounts)) {
+                    } elseif ($this->isIsaTransferLine($t, $line, $accounts, $product['accountIds'])) {
                         // A transfer of already-subscribed capital between
                         // two of the user's own ISA products — not a new
                         // subscription (isExternalLine() already says so),
@@ -130,12 +134,13 @@ class IsaAllowanceService
                         // replacement of this same money would wrongly look
                         // like a fresh subscription (it did once, for real
                         // data — see CLAUDE.md's ISA allowance engine notes).
-                        $events[] = ['date' => $line['date'], 'type' => 'transfer', 'amount' => $amount, 'product' => $product];
+                        $events[] = ['date' => $line['date'], 'type' => 'transfer', 'amount' => $amount, 'product' => $product, 'transactionId' => $t['transactionId']];
                     }
                 }
             }
             usort($events, static fn ($a, $b) => $a['date'] <=> $b['date']);
 
+            $carried = []; // transaction id => this-year money on its way between ISAs
             foreach ($events as $ev) {
                 $key = $ev['product']['accountId'];
                 $s = $state[$key];
@@ -148,23 +153,19 @@ class IsaAllowanceService
                         $w = -$ev['amount'];
                         $fromThisYear = min($w, $s['thisYearBalance']);
                         $s['thisYearBalance'] -= $fromThisYear;
+                        $carried[$ev['transactionId']] = $fromThisYear;
                         $w -= $fromThisYear;
                         $fromPrior = min($w, $s['priorBalance']);
                         $s['priorBalance'] -= $fromPrior;
                     } else {
                         // Money arriving from another of the user's own
-                        // ISAs. Its this-year/prior split at the sending
-                        // side isn't tracked through the transfer (see
-                        // CLAUDE.md's "no flexible-ISA partial-year
-                        // handling" scope note) — credited conservatively
-                        // as this product's own older money, replaceable
-                        // only back into this same account, never toward
-                        // another flexible ISA's headroom. That's enough to
-                        // fix the common case (money transferred in, later
-                        // withdrawn and put back into the same account)
-                        // without claiming cross-ISA replaceability the
-                        // data can't actually verify.
-                        $s['priorBalance'] += $ev['amount'];
+                        // ISAs: what left there as this year's stays this
+                        // year's. The rest is older money, replaceable only
+                        // back into this account. From a non-flexible ISA
+                        // nothing is tracked, so it all counts as older.
+                        $thisYear = min($ev['amount'], $carried[$ev['transactionId']] ?? new Number(0));
+                        $s['thisYearBalance'] += $thisYear;
+                        $s['priorBalance'] += $ev['amount'] - $thisYear;
                     }
                 } elseif ($ev['amount'] < 0) {
                     // Withdrawal: this year's own money goes first, freeing
@@ -280,13 +281,18 @@ class IsaAllowanceService
      * Only meaningful for a line `isExternalLine()` has already said is
      * *not* external.
      *
+     * A leg on another account of the *same* product doesn't make it one:
+     * buying a security inside a Stocks & Shares ISA moves money from its
+     * cash subaccount to another, and the money stays this year's.
+     *
      * @param array<string, mixed>             $t
      * @param array<string, mixed>             $line
      * @param array<int, array<string, mixed>> $accounts
+     * @param string[]                         $sameProduct the accounts of this line's own ISA
      */
-    private function isIsaTransferLine(array $t, array $line, array $accounts): bool
+    private function isIsaTransferLine(array $t, array $line, array $accounts, array $sameProduct): bool
     {
-        $others = array_filter($t['lines'], static fn ($l) => $l['accountId'] !== $line['accountId']);
+        $others = array_filter($t['lines'], static fn ($l) => !\in_array($l['accountId'], $sameProduct, true));
 
         return array_any($others, function ($l) use ($accounts) {
             $oAcc = $this->findAccount($accounts, $l['accountId']);
