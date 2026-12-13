@@ -9,11 +9,12 @@ const KINDS = { fee: "Fees", income: "Dividends and interest", bonus: "Bonuses" 
 const OPTION = { fee: "feeAccountId", income: "incomeAccountId", bonus: "bonusAccountId" };
 
 // Import of a trade file into an investment wrapper, or into a cash ISA for a
-// file with no securities: pick the file, choose
-// the fee and income accounts, look at what would change, confirm. All
-// matching is server-side (see TradeImportService) — this only shows the plan.
+// file with no securities: pick the file or paste its contents, choose the fee
+// and income accounts, look at what would change, confirm. All matching is
+// server-side (see TradeImportService) — this only shows the plan.
 export function TradeImport({ wrapper, accounts, onClose, onImported }) {
   const [file, setFile] = useState(null);
+  const [pasted, setPasted] = useState("");
   const [options, setOptions] = useState({});
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState("");
@@ -35,21 +36,38 @@ export function TradeImport({ wrapper, accounts, onClose, onImported }) {
     }
   }
 
-  function choose(event) {
-    const chosen = event.target.files[0];
-    event.target.value = "";
-    if (!chosen) return;
+  // `read` gives the text, from a chosen file or the paste box
+  function load(read, notJson) {
     setPlan(null);
     attempt(async () => {
       let content;
       try {
-        content = JSON.parse(await chosen.text());
+        content = JSON.parse(await read());
       } catch {
-        throw new Error("That file is not JSON. Use the output of the extractor's trades command.");
+        throw new Error(notJson);
       }
       setFile(content);
       await preview(content, options);
     });
+  }
+
+  function choose(event) {
+    const chosen = event.target.files[0];
+    event.target.value = "";
+    if (!chosen) return;
+    setPasted("");
+    load(() => chosen.text(), "That file is not JSON. Use the output of the extractor's trades command.");
+  }
+
+  function paste(event) {
+    const text = event.target.value;
+    setPasted(text);
+    if (text.trim()) {
+      load(() => text, "That is not the whole of the extractor's JSON output.");
+    } else {
+      setError("");
+      setPlan(null);
+    }
   }
 
   function pick(key, id) {
@@ -110,6 +128,17 @@ export function TradeImport({ wrapper, accounts, onClose, onImported }) {
   return (
     <ModalShell title="Import trades" onCancel={busy ? () => {} : onClose} wide>
       <input type="file" accept=".json,application/json" onChange={choose} disabled={busy} style={{ fontSize: 13 }} />
+      <textarea
+        value={pasted}
+        onChange={paste}
+        readOnly={busy}
+        aria-label="Extractor JSON"
+        placeholder="…or paste the extractor's JSON here"
+        spellCheck={false}
+        rows={3}
+        className="ll-mono"
+        style={{ display: "block", width: "100%", marginTop: 8, padding: "6px 8px", fontSize: 12, border: `1px solid ${C.line}`, borderRadius: 4, resize: "vertical" }}
+      />
       {error && <div role="alert" style={{ color: C.debit, background: C.debitBg, fontSize: 12.5, padding: "6px 10px", borderRadius: 4, marginTop: 10 }}>{error}</div>}
       {busy && <div style={{ fontSize: 13, color: C.inkFaint, marginTop: 10 }}>Working…</div>}
 

@@ -5,11 +5,12 @@ import { sub, isZero } from "../lib/decimal";
 import { previewStatementImport, applyStatementImport } from "../api";
 import { ModalShell } from "./ui";
 
-// Import of one extracted bank statement into one account: pick the file,
-// look at what would change, confirm. All matching is server-side (see
+// Import of one extracted bank statement into one account: pick the file or
+// paste its contents, look at what would change, confirm. All matching is server-side (see
 // StatementImportService) — this only shows the plan it returns.
 export function StatementImport({ account, onClose, onImported }) {
   const [file, setFile] = useState(null);
+  const [pasted, setPasted] = useState("");
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -19,19 +20,17 @@ export function StatementImport({ account, onClose, onImported }) {
     setPlan(await previewStatementImport(account.id, content));
   }
 
-  async function choose(event) {
-    const chosen = event.target.files[0];
-    event.target.value = "";
-    if (!chosen) return;
+  // `read` gives the text, from a chosen file or the paste box
+  async function load(read, notJson) {
     setError("");
     setPlan(null);
     setBusy(true);
     try {
       let content;
       try {
-        content = JSON.parse(await chosen.text());
+        content = JSON.parse(await read());
       } catch {
-        throw new Error("That file is not JSON. Use the extractor's output, without --csv.");
+        throw new Error(notJson);
       }
       setFile(content);
       await preview(content);
@@ -39,6 +38,25 @@ export function StatementImport({ account, onClose, onImported }) {
       setError(e.message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  function choose(event) {
+    const chosen = event.target.files[0];
+    event.target.value = "";
+    if (!chosen) return;
+    setPasted("");
+    load(() => chosen.text(), "That file is not JSON. Use the extractor's output, without --csv.");
+  }
+
+  function paste(event) {
+    const text = event.target.value;
+    setPasted(text);
+    if (text.trim()) {
+      load(() => text, "That is not the whole of the extractor's JSON output.");
+    } else {
+      setError("");
+      setPlan(null);
     }
   }
 
@@ -82,6 +100,17 @@ export function StatementImport({ account, onClose, onImported }) {
   return (
     <ModalShell title="Import statement" onCancel={busy ? () => {} : onClose} wide>
       <input type="file" accept=".json,application/json" onChange={choose} disabled={busy} style={{ fontSize: 13 }} />
+      <textarea
+        value={pasted}
+        onChange={paste}
+        readOnly={busy}
+        aria-label="Extractor JSON"
+        placeholder="…or paste the extractor's JSON here"
+        spellCheck={false}
+        rows={3}
+        className="ll-mono"
+        style={{ display: "block", width: "100%", marginTop: 8, padding: "6px 8px", fontSize: 12, border: `1px solid ${C.line}`, borderRadius: 4, resize: "vertical" }}
+      />
       {error && <div role="alert" style={{ color: C.debit, background: C.debitBg, fontSize: 12.5, padding: "6px 10px", borderRadius: 4, marginTop: 10 }}>{error}</div>}
       {busy && <div style={{ fontSize: 13, color: C.inkFaint, marginTop: 10 }}>Working…</div>}
 
