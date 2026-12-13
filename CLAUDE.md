@@ -1008,7 +1008,9 @@ line's value against a target, and where each is used.
 
 **Quick Link** (`src/components/QuickLink.jsx`, on a cash ledger) pairs
 every standalone line of the account whose description matches
-(equals/begins/ends/contains, ignoring case — `quickLinkMatches()`) with a
+(contains by default; an anchor toggle at either end of the text box, kept in
+step with a radio group, gives begins/ends/equals; case is ignored —
+`quickLinkMatches()`) with a
 new opposite line in one other cash account of the same currency, through the
 ordinary ledger batch (`buildQuickLinkOperations()`). Lines with an exchange
 tag, or outside the tax year, are left alone.

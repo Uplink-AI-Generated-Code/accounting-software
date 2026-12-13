@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { Anchor } from "lucide-react";
 import { C } from "../lib/theme";
 import { fmt, fmtDate, displayAccountName } from "../lib/format";
 import { isNegative } from "../lib/decimal";
-import { quickLinkMatches, QUICK_LINK_MODES } from "../lib/matching";
+import { quickLinkMatches, quickLinkModeFor, QUICK_LINK_MODES } from "../lib/matching";
 import { buildQuickLinkOperations } from "../lib/ledgerOperations";
 import { dateOutsideTaxYear } from "../lib/isa";
 import { AccountPicker } from "./AccountPicker";
@@ -12,7 +13,7 @@ import { ModalShell, Field, miniInput } from "./ui";
 // another account (typically an income or expense one) in one go. The list
 // shown is exactly what will be linked.
 export function QuickLink({ account, accounts, symbols, groupLevels, records, activeTaxYearStart, onClose, onLink }) {
-  const [mode, setMode] = useState("equals");
+  const [mode, setMode] = useState("contains");
   const [text, setText] = useState("");
   const [targetId, setTargetId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,6 +28,18 @@ export function QuickLink({ account, accounts, symbols, groupLevels, records, ac
   const targets = accounts.filter((a) => a.id !== account.id && a.type !== "investment" && a.type !== "investment-parent" && a.currency === account.currency);
   const ready = lines.length > 0 && !!targetId && !busy;
 
+  const current = QUICK_LINK_MODES.find((m) => m.key === mode);
+  const anchorStart = !!current.anchorStart;
+  const anchorEnd = !!current.anchorEnd;
+
+  // One of the two toggles either side of the text. Keeps the cursor in the
+  // text box when clicked.
+  const anchorButton = (on, title, toggle) => (
+    <button type="button" title={title} aria-label={title} aria-pressed={on} onMouseDown={(e) => e.preventDefault()} onClick={toggle} className="flex items-center justify-center rounded" style={{ width: 34, flex: "none", border: `1px solid ${on ? C.ink : C.line}`, background: on ? C.ink : "transparent" }}>
+      <Anchor size={14} color={on ? C.paper : C.inkFaint} />
+    </button>
+  );
+
   async function link() {
     if (!ready) return;
     setBusy(true);
@@ -39,16 +52,21 @@ export function QuickLink({ account, accounts, symbols, groupLevels, records, ac
       {/* not a <Field>: its <label> can't hold the radios' own labels */}
       <div style={{ marginBottom: 8 }}>
         <div style={{ fontSize: 11, color: C.inkFaint, marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>Description</div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2 mb-2">
           <div role="radiogroup" aria-label="Condition" className="flex rounded" style={{ border: `1px solid ${C.line}` }}>
             {QUICK_LINK_MODES.map((m) => (
-              <label key={m.key} title={m.label} className="ll-segment ll-mono flex items-center justify-center cursor-pointer" style={{ position: "relative", padding: "0 8px", fontSize: 12, background: mode === m.key ? C.ink : "transparent", color: mode === m.key ? C.paper : C.inkSoft }}>
+              <label key={m.key} title={m.label} className="ll-segment ll-mono flex items-center justify-center cursor-pointer" style={{ position: "relative", padding: "5px 8px", fontSize: 12, background: mode === m.key ? C.ink : "transparent", color: mode === m.key ? C.paper : C.inkSoft }}>
                 <input type="radio" name="quick-link-mode" aria-label={m.label} checked={mode === m.key} onChange={() => setMode(m.key)} style={{ position: "absolute", opacity: 0, pointerEvents: "none" }} />
                 <span aria-hidden="true">{m.symbol}</span>
               </label>
             ))}
           </div>
-          <input autoFocus aria-label="Description" placeholder={`Description ${QUICK_LINK_MODES.find((m) => m.key === mode).label}…`} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") link(); }} style={{ ...miniInput, flex: 1 }} />
+          <span style={{ fontSize: 12.5, color: C.inkSoft }}>{current.label}</span>
+        </div>
+        <div className="flex gap-1">
+          {anchorButton(anchorStart, "Anchor to the start", () => setMode(quickLinkModeFor(!anchorStart, anchorEnd)))}
+          <input autoFocus aria-label="Description" placeholder={`Description ${current.label}…`} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") link(); }} style={{ ...miniInput, flex: 1 }} />
+          {anchorButton(anchorEnd, "Anchor to the end", () => setMode(quickLinkModeFor(anchorStart, !anchorEnd)))}
         </div>
       </div>
       <Field label="Link to account">

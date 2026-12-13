@@ -120,11 +120,16 @@ export function balanceHint(lines, accounts) {
 
 // Quick Link: how the typed text is compared with a line's description.
 export const QUICK_LINK_MODES = [
-  { key: "equals", symbol: "abc", label: "equals", test: (d, t) => d === t },
-  { key: "begins", symbol: "abc…", label: "begins with", test: (d, t) => d.startsWith(t) },
-  { key: "ends", symbol: "…abc", label: "ends with", test: (d, t) => d.endsWith(t) },
   { key: "contains", symbol: "…abc…", label: "contains", test: (d, t) => d.includes(t) },
+  { key: "equals", symbol: "abc", label: "equals", anchorStart: true, anchorEnd: true, test: (d, t) => d === t },
+  { key: "begins", symbol: "abc…", label: "begins with", anchorStart: true, test: (d, t) => d.startsWith(t) },
+  { key: "ends", symbol: "…abc", label: "ends with", anchorEnd: true, test: (d, t) => d.endsWith(t) },
 ];
+
+// The same four conditions seen as two independent anchors on the typed text.
+export function quickLinkModeFor(anchorStart, anchorEnd) {
+  return QUICK_LINK_MODES.find((m) => !!m.anchorStart === anchorStart && !!m.anchorEnd === anchorEnd).key;
+}
 
 // This account's lines that Quick Link would pair up: standalone, without an
 // exchange tag (its other side isn't in this currency), and with a

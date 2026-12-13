@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { quickLinkMatches } from "./matching";
+import { quickLinkMatches, quickLinkModeFor } from "./matching";
 import { buildQuickLinkOperations } from "./ledgerOperations";
 
 const rec = (id, description, extra = {}, transactionId = null) => ({
@@ -27,6 +27,12 @@ describe("quickLinkMatches", () => {
 
   it("matches nothing for blank text", () => {
     expect(ids("contains", "  ")).toEqual([]);
+  });
+});
+
+describe("quickLinkModeFor", () => {
+  it("maps the two anchors to a condition", () => {
+    expect([[false, false], [true, false], [false, true], [true, true]].map(([s, e]) => quickLinkModeFor(s, e))).toEqual(["contains", "begins", "ends", "equals"]);
   });
 });
 
