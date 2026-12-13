@@ -14,7 +14,7 @@ import { useAccountLedger } from "./useAccountLedger";
 import { useMatchCandidates } from "./useMatchCandidates";
 import { useLedgerRowAnimation } from "./useLedgerRowAnimation";
 import { BalanceChart } from "./charts";
-import { iconBtn, miniInput, ImbalanceBadge, TagChips, TagsEditor, Amount } from "./ui";
+import { iconBtn, miniInput, ImbalanceBadge, TagChips, TagsEditor, Amount, ledgerPage, ledgerTable, ledgerColumnTitles } from "./ui";
 
 // A record's stable row identity: its transaction id when linked, or
 // "line-<id>" for a standalone one — used for React keys, row refs, and
@@ -361,7 +361,7 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
   });
 
   return (
-    <div>
+    <div style={view === "ledger" ? ledgerPage : undefined}>
       <div className="flex items-start justify-between mb-5">
         <div>
           <div style={{ fontSize: 10.5, color: C.inkFaint, textTransform: "uppercase", letterSpacing: 0.8 }}>
@@ -413,8 +413,8 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
       {view === "chart" ? (
         <BalanceChart account={account} transactions={records} activeTaxYearStart={activeTaxYearStart} />
       ) : (
-      <div style={{ border: `1px solid ${C.line}`, borderRadius: 6, overflow: "hidden", background: C.card }}>
-        <div className="grid" style={{ gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 100px", fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.6, color: C.inkFaint, padding: "10px 16px", borderBottom: `1px solid ${C.line}` }}>
+      <div style={ledgerTable}>
+        <div className="grid" style={{ ...ledgerColumnTitles, gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 100px", fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.6, color: C.inkFaint, padding: "10px 16px", borderBottom: `1px solid ${C.line}` }}>
           <div>Date</div><div>Description</div><div>Transfer</div><div className="text-right">Out</div><div className="text-right">In</div><div className="text-right">Balance</div><div />
         </div>
 

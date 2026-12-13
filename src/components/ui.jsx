@@ -135,3 +135,12 @@ export function ModalShell({ title, children, onCancel, wide }) {
     </div>
   );
 }
+
+// A ledger page fills <main> so that only its table scrolls: the account
+// header stays put, and the column titles stick to the top of the table.
+// The table is the rows' scroll container (useLedgerRowAnimation finds it
+// by its overflow), and keeps a minimum height so that a short window
+// scrolls the page instead of squeezing the rows away.
+export const ledgerPage = { display: "flex", flexDirection: "column", height: "100%" };
+export const ledgerTable = { flex: "0 1 auto", minHeight: 240, overflowY: "auto", border: `1px solid ${C.line}`, borderRadius: 6, background: C.card };
+export const ledgerColumnTitles = { position: "sticky", top: 0, zIndex: 3, background: C.card };

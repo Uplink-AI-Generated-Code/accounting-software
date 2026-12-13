@@ -13,7 +13,7 @@ import { useAccountLedger } from "./useAccountLedger";
 import { useMatchCandidates } from "./useMatchCandidates";
 import { useLedgerRowAnimation } from "./useLedgerRowAnimation";
 import { UnitsChart } from "./charts";
-import { iconBtn, miniInput, ImbalanceBadge, TagChips, TagsEditor, Amount } from "./ui";
+import { iconBtn, miniInput, ImbalanceBadge, TagChips, TagsEditor, Amount, ledgerPage, ledgerTable, ledgerColumnTitles } from "./ui";
 import { symbolKey } from "../lib/symbolKey";
 
 /* ---------------------------------------------------------
@@ -353,7 +353,7 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
   const gridCols = "110px 1fr 90px 90px 110px 100px";
 
   return (
-    <div>
+    <div style={view === "ledger" ? ledgerPage : undefined}>
       <div className="flex items-start justify-between mb-5">
         <div>
           <div style={{ fontSize: 10.5, color: C.inkFaint, textTransform: "uppercase", letterSpacing: 0.8 }}>
@@ -392,8 +392,8 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
       {view === "chart" ? (
         <UnitsChart account={account} transactions={records} tradingCurrency={tradingCurrency} activeTaxYearStart={activeTaxYearStart} />
       ) : (
-      <div style={{ border: `1px solid ${C.line}`, borderRadius: 6, overflow: "hidden", background: C.card }}>
-        <div className="grid" style={{ gridTemplateColumns: gridCols, fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.6, color: C.inkFaint, padding: "10px 16px", borderBottom: `1px solid ${C.line}` }}>
+      <div style={ledgerTable}>
+        <div className="grid" style={{ ...ledgerColumnTitles, gridTemplateColumns: gridCols, fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.6, color: C.inkFaint, padding: "10px 16px", borderBottom: `1px solid ${C.line}` }}>
           <div>Date</div><div>Description</div><div className="text-right">Units out</div><div className="text-right">Units in</div><div className="text-right">Balance</div><div />
         </div>
 
