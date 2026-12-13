@@ -15,6 +15,8 @@
 // same batch, resolved to its real id by the backend before the batch
 // commits.
 
+import { neg } from "./decimal";
+
 let tempIdCounter = 0;
 function nextTempId() {
   return `tmp${++tempIdCounter}`;
@@ -47,6 +49,18 @@ export function buildSaveOperations({ primaryLineId, newLines, splitOffLineIds =
   }
 
   return ops;
+}
+
+// Gives each standalone line an opposite line in `targetAccountId`, with the
+// same date and description, and links the two — see lib/matching.js's
+// quickLinkMatches() for which lines qualify.
+export function buildQuickLinkOperations(lines, targetAccountId) {
+  return lines.flatMap((line) => {
+    const tempId = nextTempId();
+    const create = { op: "createLine", tempId, accountId: targetAccountId, amount: neg(line.amount), date: line.date, description: line.description || "" };
+    if (line.order !== undefined) create.order = line.order;
+    return [create, { op: "linkLines", lineIds: [line.id, tempId] }];
+  });
 }
 
 // Splits an already-linked record back into N fully separate, unlinked

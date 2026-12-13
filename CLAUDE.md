@@ -1006,6 +1006,13 @@ line's value against a target, and where each is used.
   PHP port and `lib/matching.js`'s `balanceHint()`/`lineBalanceValue()`
   in agreement if you touch either.
 
+**Quick Link** (`src/components/QuickLink.jsx`, on a cash ledger) pairs
+every standalone line of the account whose description matches
+(equals/begins/ends/contains, ignoring case — `quickLinkMatches()`) with a
+new opposite line in one other cash account of the same currency, through the
+ordinary ledger batch (`buildQuickLinkOperations()`). Lines with an exchange
+tag, or outside the tax year, are left alone.
+
 ## Tags — cross-cutting facts that don't fit the account model
 
 Some facts about a line cut across whatever Type/Subtype/Counterparty it

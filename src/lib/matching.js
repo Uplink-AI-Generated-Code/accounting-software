@@ -117,3 +117,25 @@ export function balanceHint(lines, accounts) {
   if (allZero) return { type: "balanced", message: "Balanced within each currency" };
   return { type: "unbalanced", message: curs.map((c) => fmt(byCur[c], c)).join("  ·  ") + " left over" };
 }
+
+// Quick Link: how the typed text is compared with a line's description.
+export const QUICK_LINK_MODES = [
+  { key: "equals", symbol: "abc", label: "equals", test: (d, t) => d === t },
+  { key: "begins", symbol: "abc…", label: "begins with", test: (d, t) => d.startsWith(t) },
+  { key: "ends", symbol: "…abc", label: "ends with", test: (d, t) => d.endsWith(t) },
+  { key: "contains", symbol: "…abc…", label: "contains", test: (d, t) => d.includes(t) },
+];
+
+// This account's lines that Quick Link would pair up: standalone, without an
+// exchange tag (its other side isn't in this currency), and with a
+// description matching `text`, ignoring case. Oldest first.
+export function quickLinkMatches(records, accountId, mode, text) {
+  const wanted = text.trim().toLowerCase();
+  const test = QUICK_LINK_MODES.find((m) => m.key === mode)?.test;
+  if (!wanted || !test) return [];
+  return records
+    .filter((r) => r.transactionId === null)
+    .map((r) => r.lines[0])
+    .filter((l) => l.accountId === accountId && l.exchangeAmount === undefined && test((l.description || "").trim().toLowerCase(), wanted))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.order ?? 0) - (b.order ?? 0));
+}

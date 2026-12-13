@@ -375,6 +375,7 @@ export default function App() {
         @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
         .ll-serif { font-family: 'Fraunces', serif; }
         .ll-mono { font-family: 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; }
+        .ll-segment:has(:focus-visible) { outline: 2px solid ${C.gold}; }
         .ll-row:hover { background-color: ${C.paperDim}; }
         .ll-rowlist > button:last-child { border-bottom: none; }
         input, select { font-family: inherit; }

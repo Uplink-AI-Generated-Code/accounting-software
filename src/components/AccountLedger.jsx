@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Trash2, Check, X, ArrowLeftRight, AlertTriangle, Pencil, Unlink2, TrendingUp, TableProperties, FileUp, ChevronUp, ChevronDown, GripVertical } from "lucide-react";
+import { Plus, Trash2, Check, X, ArrowLeftRight, AlertTriangle, Pencil, Unlink2, TrendingUp, TableProperties, FileUp, Link2, ChevronUp, ChevronDown, GripVertical } from "lucide-react";
 import { C, TYPES } from "../lib/theme";
 import { fmt, todayISO, fmtDate, displayAccountName, fracWidth } from "../lib/format";
 import { parseOrZero, add, sub, neg, abs, isZero, isNegative, isPositive, isNonZero } from "../lib/decimal";
@@ -10,6 +10,7 @@ import { buildSaveOperations, buildUnlinkOperations, buildDeleteOperations, buil
 import { blankOtherLine, useOtherLines, OtherLinesEditor } from "./otherLines";
 import { StatementImport } from "./StatementImport";
 import { TradeImport } from "./TradeImport";
+import { QuickLink } from "./QuickLink";
 import { useAccountLedger } from "./useAccountLedger";
 import { useMatchCandidates } from "./useMatchCandidates";
 import { useLedgerRowAnimation } from "./useLedgerRowAnimation";
@@ -49,6 +50,7 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
   const [view, setView] = useState("ledger");
   const [importing, setImporting] = useState(false);
   const [importingTrades, setImportingTrades] = useState(false);
+  const [quickLinking, setQuickLinking] = useState(false);
 
   // This account's own records — fetched on mount and whenever the
   // account changes, discarded on navigating away. reload() is called
@@ -391,6 +393,9 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
               <FileUp size={14} /> Import trades
             </button>
           )}
+          <button onClick={() => setQuickLinking(true)} disabled={!!draft || !loaded} className="flex items-center gap-1.5 px-3 py-1.5 rounded" style={{ border: `1px solid ${C.line}`, fontSize: 13, color: draft || !loaded ? C.inkFaint : C.ink }}>
+            <Link2 size={14} /> Quick link
+          </button>
           <button
             onClick={() => { setDraft(blankDraft(defaultEntryDate(records, account.id, activeTaxYearStart, todayISO()))); setDraftError(""); }}
             disabled={!!draft || !loaded}
@@ -408,6 +413,19 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
 
       {importing && (
         <StatementImport account={account} onClose={() => setImporting(false)} onImported={() => onStatementImported().then(reload)} />
+      )}
+
+      {quickLinking && (
+        <QuickLink
+          account={account}
+          accounts={accounts}
+          symbols={symbols}
+          groupLevels={groupLevels}
+          records={records}
+          activeTaxYearStart={activeTaxYearStart}
+          onClose={() => setQuickLinking(false)}
+          onLink={(operations) => onLedgerOperations(operations).then(reload)}
+        />
       )}
 
       {view === "chart" ? (
