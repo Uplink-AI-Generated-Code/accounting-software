@@ -49,13 +49,17 @@ class MatchController
     }
 
     #[Route('/api/accounts/{id}/bulk-matches', methods: ['GET'])]
-    public function bulk(string $id): JsonResponse
+    public function bulk(string $id, Request $request): JsonResponse
     {
+        $days = filter_var($request->query->get('days', (string) MatchingService::DEFAULT_DAYS), \FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 366]]);
+        if (false === $days) {
+            return new JsonResponse(['error' => 'days must be a whole number from 0 to 366'], 400);
+        }
         $account = $this->em->getRepository(Account::class)->find($id);
         if (!$account) {
             return new JsonResponse(['error' => 'Unknown account'], 404);
         }
 
-        return new JsonResponse($this->matching->findBulkCandidates($account));
+        return new JsonResponse($this->matching->findBulkCandidates($account, $days));
     }
 }

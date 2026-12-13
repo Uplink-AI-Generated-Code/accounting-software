@@ -447,5 +447,8 @@ class LedgerOperationsTest extends KernelTestCase
         self::assertCount(1, $rows);
         self::assertSame('-10', $rows[0]['line']['amount']);
         self::assertSame(['2026-05-05', '2026-05-07'], array_map(fn ($c) => $c['line']['date'], $rows[0]['candidates']));
+
+        $wider = static::getContainer()->get(MatchingService::class)->findBulkCandidates($account, 4);
+        self::assertCount(3, $wider[0]['candidates']);
     }
 }

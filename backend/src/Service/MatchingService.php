@@ -24,6 +24,9 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 class MatchingService
 {
+    /** How far apart two dates may be for a match, unless asked otherwise. */
+    public const DEFAULT_DAYS = 3;
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly LedgerStateService $ledgerState,
@@ -61,7 +64,7 @@ class MatchingService
      *
      * @return array<int, array{line: array<string, mixed>, candidates: array<int, array<string, mixed>>}>
      */
-    public function findBulkCandidates(Account $account): array
+    public function findBulkCandidates(Account $account, int $maxDays = self::DEFAULT_DAYS): array
     {
         $own = $this->em->getRepository(Line::class)->findBy(
             ['account' => $account, 'transaction' => null],
@@ -88,7 +91,7 @@ class MatchingService
                 continue;
             }
 
-            $candidates = $this->candidatesAmong($others, $currency, Decimal::neg($amount), $line->getDate(), false);
+            $candidates = $this->candidatesAmong($others, $currency, Decimal::neg($amount), $line->getDate(), false, $maxDays);
             if ($candidates) {
                 $result[] = ['line' => $this->ledgerState->lineToArray($line), 'candidates' => $candidates];
             }
@@ -121,7 +124,7 @@ class MatchingService
      *
      * @return array<int, array{lineId: int, line: array<string, mixed>, account: array<string, mixed>}>
      */
-    private function candidatesAmong(array $lines, string $targetCurrency, string $targetAmount, string $date, bool $direct): array
+    private function candidatesAmong(array $lines, string $targetCurrency, string $targetAmount, string $date, bool $direct, int $maxDays = self::DEFAULT_DAYS): array
     {
         $candidates = [];
         foreach ($lines as $line) {
@@ -131,7 +134,7 @@ class MatchingService
                 continue;
             }
             $days = $this->daysDiff($date, $line->getDate());
-            if (abs($days) > 3) {
+            if (abs($days) > $maxDays) {
                 continue;
             }
             $candidates[] = ['days' => abs($days), 'line' => $line, 'account' => $acc];

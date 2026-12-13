@@ -118,8 +118,8 @@ export function getMatchCandidates({ currency, amount, date, excludeAccountIds, 
 
 // Every unmatched line of one account that has at least one candidate:
 // [{ line, candidates }], see components/BulkMatch.jsx.
-export function getBulkMatches(accountId) {
-  return request(`/api/accounts/${encodeURIComponent(accountId)}/bulk-matches`);
+export function getBulkMatches(accountId, days) {
+  return request(`/api/accounts/${encodeURIComponent(accountId)}/bulk-matches?days=${days}`);
 }
 
 // byKind/total only — the annual caps (isaRulesFor) and grouping accounts

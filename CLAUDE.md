@@ -1018,7 +1018,8 @@ tag, or outside the tax year, are left alone.
 **Bulk match** (`src/components/BulkMatch.jsx`, `GET /api/accounts/{id}/
 bulk-matches`) runs the row editor's mirrored search for every unmatched line
 of a cash account at once (`MatchingService::findBulkCandidates()`), and
-links the ticked pairs with `linkLines`. Only a pair with no alternative on
+links the ticked pairs with `linkLines`. The dialog can widen the date window
+(3, 7, 14 or 30 days); the row editor stays at 3. Only a pair with no alternative on
 either side starts ticked (`initialBulkSelection()`), and one candidate can't
 be used twice. If `AccountLedger`'s `matchParams` changes, change this too.
 

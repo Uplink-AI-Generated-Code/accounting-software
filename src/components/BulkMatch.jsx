@@ -7,6 +7,8 @@ import { buildBulkMatchOperations } from "../lib/ledgerOperations";
 import { getBulkMatches } from "../api";
 import { ModalShell } from "./ui";
 
+// How far apart the two dates may be. 3 is what opening a row uses.
+const WINDOWS = [3, 7, 14, 30];
 const columns = "22px minmax(0, 1fr) minmax(0, 1.4fr)";
 // A bank reference can be one long unbroken word.
 const wrap = { overflowWrap: "anywhere" };
@@ -26,16 +28,22 @@ function describe(candidate) {
 // Every unmatched entry of one account that has a possible match, to link
 // the ticked ones in one go.
 export function BulkMatch({ account, onClose, onLink }) {
+  const [days, setDays] = useState(WINDOWS[0]);
   const [rows, setRows] = useState(null);
   const [selection, setSelection] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    getBulkMatches(account.id)
-      .then((found) => { setSelection(initialBulkSelection(found)); setRows(found); })
-      .catch((e) => setError(e.message));
-  }, [account.id]);
+    // a slower answer for an earlier window must not replace a later one
+    let current = true;
+    setRows(null);
+    setError("");
+    getBulkMatches(account.id, days)
+      .then((found) => { if (current) { setSelection(initialBulkSelection(found)); setRows(found); } })
+      .catch((e) => { if (current) setError(e.message); });
+    return () => { current = false; };
+  }, [account.id, days]);
 
   const ticked = (rows || []).filter((r) => selection[r.line.id].ticked);
   // candidate line id -> the row that has it ticked: it can't be used twice
@@ -67,10 +75,22 @@ export function BulkMatch({ account, onClose, onLink }) {
     onClose();
   }
 
-  const ready = ticked.length > 0 && !busy;
+  const ready = !!rows && ticked.length > 0 && !busy;
 
   return (
     <ModalShell title="Bulk match" onCancel={busy ? () => {} : onClose} width={820}>
+      <div className="flex items-center gap-2" style={{ fontSize: 13, marginBottom: 10 }}>
+        <span>Dates within</span>
+        <div role="radiogroup" aria-label="Days apart" className="flex rounded" style={{ border: `1px solid ${C.line}` }}>
+          {WINDOWS.map((n) => (
+            <label key={n} className="ll-segment ll-mono cursor-pointer" style={{ position: "relative", padding: "3px 10px", fontSize: 12, background: days === n ? C.ink : "transparent", color: days === n ? C.paper : C.inkSoft }}>
+              <input type="radio" name="bulk-match-days" checked={days === n} disabled={busy} onChange={() => setDays(n)} style={{ position: "absolute", opacity: 0, pointerEvents: "none" }} />
+              {n}
+            </label>
+          ))}
+        </div>
+        <span>days</span>
+      </div>
       {error && <div role="alert" style={{ color: C.debit, fontSize: 13 }}>{error}</div>}
       {!rows && !error && <div style={{ fontSize: 13, color: C.inkFaint }}>Looking for matches…</div>}
       {rows && rows.length === 0 && <div style={{ fontSize: 13 }}>No unmatched entry has a possible match.</div>}
@@ -117,7 +137,7 @@ export function BulkMatch({ account, onClose, onLink }) {
       <div className="flex justify-end gap-2" style={{ marginTop: 16, fontSize: 13 }}>
         <button onClick={onClose} disabled={busy} className="px-3 py-1.5 rounded" style={{ border: `1px solid ${C.line}` }}>Cancel</button>
         <button onClick={link} disabled={!ready} className="px-3 py-1.5 rounded" style={{ background: ready ? C.ink : C.inkFaint, color: C.paper }}>
-          {ticked.length ? `Link ${ticked.length}` : "Link"}
+          {ready ? `Link ${ticked.length}` : "Link"}
         </button>
       </div>
     </ModalShell>
