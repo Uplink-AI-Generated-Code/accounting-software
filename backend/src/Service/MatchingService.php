@@ -45,8 +45,65 @@ class MatchingService
         array $excludeAccountIds,
         string $mode,
     ): array {
-        $direct = 'direct' === $mode;
+        return $this->candidatesAmong(
+            $this->standaloneLines($excludeAccountIds),
+            $targetCurrency,
+            $targetAmount,
+            $date,
+            'direct' === $mode,
+        );
+    }
 
+    /**
+     * The same search a ledger row runs when it's opened, for every
+     * unmatched line of one account at once. Lines with no candidate are
+     * left out.
+     *
+     * @return array<int, array{line: array<string, mixed>, candidates: array<int, array<string, mixed>>}>
+     */
+    public function findBulkCandidates(Account $account): array
+    {
+        $own = $this->em->getRepository(Line::class)->findBy(
+            ['account' => $account, 'transaction' => null],
+            ['date' => 'ASC', 'lineOrder' => 'ASC', 'id' => 'ASC'],
+        );
+        $others = $this->standaloneLines([$account->getId()]);
+
+        $result = [];
+        foreach ($own as $line) {
+            // As the row editor does (AccountLedger's matchParams): nothing
+            // for a zero amount, and an exchange tag, if set, is what's
+            // searched for.
+            if ('0' === $line->getAmount()) {
+                continue;
+            }
+            $currency = $account->getCurrency()?->getCode();
+            $amount = $line->getAmount();
+            $exchange = $line->getExchangeAmount();
+            if (null !== $exchange && '0' !== $exchange && null !== $line->getExchangeCurrency()) {
+                $currency = $line->getExchangeCurrency()->getCode();
+                $amount = $exchange;
+            }
+            if (null === $currency) {
+                continue;
+            }
+
+            $candidates = $this->candidatesAmong($others, $currency, Decimal::neg($amount), $line->getDate(), false);
+            if ($candidates) {
+                $result[] = ['line' => $this->ledgerState->lineToArray($line), 'candidates' => $candidates];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param string[] $excludeAccountIds
+     *
+     * @return Line[]
+     */
+    private function standaloneLines(array $excludeAccountIds): array
+    {
         $qb = $this->em->createQueryBuilder();
         $qb->select('l')
             ->from(Line::class, 'l')
@@ -56,11 +113,18 @@ class MatchingService
             $qb->andWhere($qb->expr()->notIn('IDENTITY(l.account)', ':excludeAccounts'))->setParameter('excludeAccounts', $excludeAccountIds);
         }
 
-        $lines = $qb->getQuery()->getResult();
+        return $qb->getQuery()->getResult();
+    }
 
+    /**
+     * @param Line[] $lines
+     *
+     * @return array<int, array{lineId: int, line: array<string, mixed>, account: array<string, mixed>}>
+     */
+    private function candidatesAmong(array $lines, string $targetCurrency, string $targetAmount, string $date, bool $direct): array
+    {
         $candidates = [];
         foreach ($lines as $line) {
-            /* @var Line $line */
             $acc = $line->getAccount();
             $comparable = $this->comparableAmount($line, $acc, $targetCurrency, $direct);
             if (null === $comparable || $comparable !== $targetAmount) {

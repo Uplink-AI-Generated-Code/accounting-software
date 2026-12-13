@@ -116,6 +116,12 @@ export function getMatchCandidates({ currency, amount, date, excludeAccountIds, 
   return request(`/api/match-candidates?${params.toString()}`);
 }
 
+// Every unmatched line of one account that has at least one candidate:
+// [{ line, candidates }], see components/BulkMatch.jsx.
+export function getBulkMatches(accountId) {
+  return request(`/api/accounts/${encodeURIComponent(accountId)}/bulk-matches`);
+}
+
 // byKind/total only — the annual caps (isaRulesFor) and grouping accounts
 // into products (isaProducts) stay client-side in lib/isa.js, since they're
 // pure and already have everything they need from the account list.

@@ -1015,6 +1015,13 @@ new opposite line in one other cash account of the same currency, through the
 ordinary ledger batch (`buildQuickLinkOperations()`). Lines with an exchange
 tag, or outside the tax year, are left alone.
 
+**Bulk match** (`src/components/BulkMatch.jsx`, `GET /api/accounts/{id}/
+bulk-matches`) runs the row editor's mirrored search for every unmatched line
+of a cash account at once (`MatchingService::findBulkCandidates()`), and
+links the ticked pairs with `linkLines`. Only a pair with no alternative on
+either side starts ticked (`initialBulkSelection()`), and one candidate can't
+be used twice. If `AccountLedger`'s `matchParams` changes, change this too.
+
 ## Tags — cross-cutting facts that don't fit the account model
 
 Some facts about a line cut across whatever Type/Subtype/Counterparty it

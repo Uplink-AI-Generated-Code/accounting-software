@@ -63,6 +63,12 @@ export function buildQuickLinkOperations(lines, targetAccountId) {
   });
 }
 
+// Links pairs of existing standalone lines, given as [lineId, lineId] — the
+// same link a picked match makes, without rewriting either line.
+export function buildBulkMatchOperations(pairs) {
+  return pairs.map((lineIds) => ({ op: "linkLines", lineIds }));
+}
+
 // Splits an already-linked record back into N fully separate, unlinked
 // standalone lines — the reverse of a merge. No side's data (including
 // its own date) is touched; each just goes back to standing alone.

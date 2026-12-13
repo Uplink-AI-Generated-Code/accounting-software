@@ -2,8 +2,10 @@
 
 namespace App\Tests\Service;
 
+use App\Entity\Account;
 use App\Entity\Currency;
 use App\Service\LedgerStateService;
+use App\Service\MatchingService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -427,5 +429,23 @@ class LedgerOperationsTest extends KernelTestCase
         self::assertSame('topped up', $cashRow['description']);
         self::assertNull($cashRow['transaction_id']);
         self::assertNull($this->lineRow($savingsId)['transaction_id']);
+    }
+
+    public function testBulkCandidatesPairEachUnmatchedLineAsTheRowSearchWould(): void
+    {
+        $this->state->applyLedgerOperations([
+            $this->createOp('a', 'cash', '-10', '2026-05-04'),
+            $this->createOp('b', 'savings', '10', '2026-05-07'),
+            $this->createOp('c', 'savings', '10', '2026-05-05'),
+            $this->createOp('d', 'savings', '10', '2026-05-08'), // 4 days away
+            $this->createOp('e', 'cash', '-99', '2026-05-04'), // nothing to match
+        ]);
+
+        $account = $this->em->getRepository(Account::class)->find('cash');
+        $rows = static::getContainer()->get(MatchingService::class)->findBulkCandidates($account);
+
+        self::assertCount(1, $rows);
+        self::assertSame('-10', $rows[0]['line']['amount']);
+        self::assertSame(['2026-05-05', '2026-05-07'], array_map(fn ($c) => $c['line']['date'], $rows[0]['candidates']));
     }
 }

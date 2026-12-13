@@ -122,10 +122,10 @@ export function TagsEditor({ tags, onChange, knownTags = [] }) {
   );
 }
 
-export function ModalShell({ title, children, onCancel, wide }) {
+export function ModalShell({ title, children, onCancel, wide, width }) {
   return (
     <div className="fixed inset-0 flex items-center justify-center" style={{ background: "rgba(34,39,31,0.35)", zIndex: 50 }} onClick={onCancel}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 8, padding: 22, width: wide ? 560 : 380, maxWidth: "92vw", maxHeight: "88vh", overflowY: "auto", boxShadow: "0 12px 40px rgba(34,39,31,0.25)" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 8, padding: 22, width: width ?? (wide ? 560 : 380), maxWidth: "92vw", maxHeight: "88vh", overflowY: "auto", boxShadow: "0 12px 40px rgba(34,39,31,0.25)" }}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="ll-serif" style={{ fontSize: 17 }}>{title}</h3>
           <button onClick={onCancel}><X size={16} color={C.inkFaint} /></button>

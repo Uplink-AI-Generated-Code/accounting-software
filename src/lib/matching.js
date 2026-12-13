@@ -144,3 +144,24 @@ export function quickLinkMatches(records, accountId, mode, text) {
     .filter((l) => l.accountId === accountId && l.exchangeAmount === undefined && test((l.description || "").trim().toLowerCase(), wanted))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.order ?? 0) - (b.order ?? 0));
 }
+
+// Bulk match's starting point, for rows of { line, candidates }. Each row is
+// offered a different candidate where possible, closest dates first. Only a
+// pair with no alternative on either side starts ticked.
+export function initialBulkSelection(rows) {
+  const claims = new Map();
+  rows.forEach((r) => r.candidates.forEach((c) => claims.set(c.lineId, (claims.get(c.lineId) || 0) + 1)));
+  const gap = (r, c) => Math.abs(Date.parse(c.line.date) - Date.parse(r.line.date));
+  const pairs = rows.flatMap((r) => r.candidates.map((c) => ({ r, c, gap: gap(r, c) }))).sort((a, b) => a.gap - b.gap);
+  const chosen = new Map();
+  const used = new Set();
+  pairs.forEach(({ r, c }) => {
+    if (chosen.has(r.line.id) || used.has(c.lineId)) return;
+    chosen.set(r.line.id, c.lineId);
+    used.add(c.lineId);
+  });
+  return Object.fromEntries(rows.map((r) => {
+    const candidateId = chosen.get(r.line.id) ?? r.candidates[0].lineId;
+    return [r.line.id, { candidateId, ticked: r.candidates.length === 1 && claims.get(candidateId) === 1 }];
+  }));
+}
