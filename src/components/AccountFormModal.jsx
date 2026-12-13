@@ -196,28 +196,18 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
     }
   }
 
+  const flexibleToggle = showFlexible && (
+    <label className="flex items-center gap-2" style={{ fontSize: 13, color: C.inkSoft }}>
+      <input type="checkbox" checked={flexible} onChange={(e) => setFlexible(e.target.checked)} />
+      Flexible ISA — withdrawals this tax year can be replaced without using extra allowance
+    </label>
+  );
+
   return (
     <ModalShell onCancel={cancel} title={initial.id ? "Edit account" : "New account"}>
       <div className="flex flex-col gap-3" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addingSymbol ? submitNewSymbol() : submit(); } }}>
-        <Field label="Name"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} style={inputStyle} placeholder={`Optional — auto: ${subtype.trim() || "Subtype"} · ${counterparty.trim() || counterpartyLabel}`} /></Field>
-        {showCounterparty && (
-          <Field label={counterpartyLabel}>
-            <input value={counterparty} onChange={(e) => setCounterparty(e.target.value)} style={inputStyle} placeholder={isNominalType ? "e.g. Tesco" : "e.g. Barclays"} list="ll-counterparties" />
-            <datalist id="ll-counterparties">
-              {knownCounterparties.map((i) => <option key={i} value={i} />)}
-            </datalist>
-          </Field>
-        )}
-        {!isWrapper && (
-          <Field label="Subtype">
-            <input value={subtype} onChange={(e) => setSubtype(e.target.value)} style={inputStyle} placeholder="e.g. Credit Card, Loan, Trading" list="ll-subtypes" />
-            <datalist id="ll-subtypes">
-              {knownSubtypes.map((s) => <option key={s} value={s} />)}
-            </datalist>
-          </Field>
-        )}
         <Field label="Type">
-          <select value={type} onChange={(e) => { setType(e.target.value); setIsaChoice(""); setAttemptedSubmit(false); }} style={inputStyle} disabled={!!initial.typePreset}>
+          <select autoFocus={!initial.typePreset} value={type} onChange={(e) => { setType(e.target.value); setIsaChoice(""); setAttemptedSubmit(false); }} style={inputStyle} disabled={!!initial.typePreset}>
             {TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
           </select>
         </Field>
@@ -227,6 +217,36 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
             This is a Stocks &amp; Shares ISA
           </label>
         )}
+
+        {!isWrapper && (type === "asset" || type === "investment") && (
+          <Field label={type === "investment" || isSubaccount ? "Wrapper" : "ISA"}>
+            <select value={isaChoice} onChange={(e) => { setIsaChoice(e.target.value); setAttemptedSubmit(false); }} style={inputStyle} disabled={!!initial.isaParentPreset}>
+              {type === "investment" && <option value="">Select a wrapper…</option>}
+              {type !== "investment" && <option value="">Not an ISA</option>}
+              {type === "asset" && ISA_KINDS.filter((k) => k.key !== "stocks-shares-isa").map((k) => (
+                <option key={k.key} value={k.key}>{k.label}</option>
+              ))}
+              {wrappers.map((w) => (
+                <option key={w.id} value={w.id}>{type === "investment" ? "Part of" : "Cash within"}: {displayAccountName(w)}</option>
+              ))}
+            </select>
+            {type === "investment" && wrappers.length === 0 && (
+              <div style={{ fontSize: 11.5, color: C.inkFaint, marginTop: 4 }}>Create an investment wrapper first — every stock/share account must belong to one.</div>
+            )}
+            {type === "investment" && wrappers.length > 0 && !isSubaccount && attemptedSubmit && (
+              <div style={{ fontSize: 11.5, color: C.debit, marginTop: 4 }}>Select a wrapper before saving — every stock/share account must belong to one.</div>
+            )}
+            {isaCurrencyInvalid && attemptedSubmit && (
+              <div style={{ fontSize: 11.5, color: C.debit, marginTop: 4 }}>
+                {type === "investment"
+                  ? `ISA allowance tracking is GBP-only — this symbol trades in ${isaOwnCurrency}, so it can't be part of a Stocks & Shares ISA.`
+                  : `ISA allowance tracking is GBP-only — change the Currency field below to GBP, or pick a different option here.`}
+              </div>
+            )}
+          </Field>
+        )}
+
+        {!isWrapper && flexibleToggle}
 
         {!isWrapper && type === "investment" && (
           <Field label="Symbol">
@@ -285,6 +305,23 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
             </select>
           </Field>
         )}
+        {!isWrapper && (
+          <Field label="Subtype">
+            <input value={subtype} onChange={(e) => setSubtype(e.target.value)} style={inputStyle} placeholder="e.g. Credit Card, Loan, Trading" list="ll-subtypes" />
+            <datalist id="ll-subtypes">
+              {knownSubtypes.map((s) => <option key={s} value={s} />)}
+            </datalist>
+          </Field>
+        )}
+        {showCounterparty && (
+          <Field label={counterpartyLabel}>
+            <input value={counterparty} onChange={(e) => setCounterparty(e.target.value)} style={inputStyle} placeholder={isNominalType ? "e.g. Tesco" : "e.g. Barclays"} list="ll-counterparties" />
+            <datalist id="ll-counterparties">
+              {knownCounterparties.map((i) => <option key={i} value={i} />)}
+            </datalist>
+          </Field>
+        )}
+        <Field label="Name"><input autoFocus={!!initial.typePreset} value={name} onChange={(e) => setName(e.target.value)} style={inputStyle} placeholder={`Optional — auto: ${subtype.trim() || "Subtype"} · ${counterparty.trim() || counterpartyLabel}`} /></Field>
         {!isWrapper && type !== "investment" && (
           <Field label="Opening balance">
             <input type="number" step="any" value={opening} onChange={(e) => setOpening(e.target.value)} style={inputStyle} />
@@ -293,41 +330,7 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
             )}
           </Field>
         )}
-
-        {!isWrapper && (type === "asset" || type === "investment") && (
-          <Field label={type === "investment" || isSubaccount ? "Wrapper" : "ISA"}>
-            <select value={isaChoice} onChange={(e) => { setIsaChoice(e.target.value); setAttemptedSubmit(false); }} style={inputStyle} disabled={!!initial.isaParentPreset}>
-              {type === "investment" && <option value="">Select a wrapper…</option>}
-              {type !== "investment" && <option value="">Not an ISA</option>}
-              {type === "asset" && ISA_KINDS.filter((k) => k.key !== "stocks-shares-isa").map((k) => (
-                <option key={k.key} value={k.key}>{k.label}</option>
-              ))}
-              {wrappers.map((w) => (
-                <option key={w.id} value={w.id}>{type === "investment" ? "Part of" : "Cash within"}: {displayAccountName(w)}</option>
-              ))}
-            </select>
-            {type === "investment" && wrappers.length === 0 && (
-              <div style={{ fontSize: 11.5, color: C.inkFaint, marginTop: 4 }}>Create an investment wrapper first — every stock/share account must belong to one.</div>
-            )}
-            {type === "investment" && wrappers.length > 0 && !isSubaccount && attemptedSubmit && (
-              <div style={{ fontSize: 11.5, color: C.debit, marginTop: 4 }}>Select a wrapper before saving — every stock/share account must belong to one.</div>
-            )}
-            {isaCurrencyInvalid && attemptedSubmit && (
-              <div style={{ fontSize: 11.5, color: C.debit, marginTop: 4 }}>
-                {type === "investment"
-                  ? `ISA allowance tracking is GBP-only — this symbol trades in ${isaOwnCurrency}, so it can't be part of a Stocks & Shares ISA.`
-                  : `ISA allowance tracking is GBP-only — change the Currency field above to GBP, or pick a different option here.`}
-              </div>
-            )}
-          </Field>
-        )}
-
-        {showFlexible && (
-          <label className="flex items-center gap-2" style={{ fontSize: 13, color: C.inkSoft }}>
-            <input type="checkbox" checked={flexible} onChange={(e) => setFlexible(e.target.checked)} />
-            Flexible ISA — withdrawals this tax year can be replaced without using extra allowance
-          </label>
-        )}
+        {isWrapper && flexibleToggle}
 
         {saveError && <div style={{ fontSize: 12, color: C.debit }}>{saveError}</div>}
 
