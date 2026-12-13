@@ -105,6 +105,12 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
   // investment account naturally starts with no wrapper chosen yet.
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
 
+  // Only the form opened from an account picker saves before closing, so
+  // only its onSave returns a promise — see App.jsx's saveNewAccount().
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const cancel = saving ? () => {} : onCancel;
+
   function submitNewSymbol() {
     const ticker = newTicker.trim().toUpperCase();
     const scale = parseInt(newSymbolScale, 10);
@@ -127,6 +133,7 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
   }
 
   function submit() {
+    if (saving) return;
     // Name is optional — see displayAccountName() in lib/format.js for
     // the Subtype/Counterparty-based fallback shown when it's blank.
     if (type === "investment" && !symbol.trim()) return;
@@ -178,11 +185,19 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
       data.isaKind = isaChoice;
       data.flexible = flexible;
     }
-    onSave(data);
+    const pending = onSave(data);
+    if (pending) {
+      setSaving(true);
+      setSaveError("");
+      pending.catch((e) => {
+        setSaveError(e.message);
+        setSaving(false);
+      });
+    }
   }
 
   return (
-    <ModalShell onCancel={onCancel} title={initial.id ? "Edit account" : "New account"}>
+    <ModalShell onCancel={cancel} title={initial.id ? "Edit account" : "New account"}>
       <div className="flex flex-col gap-3" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addingSymbol ? submitNewSymbol() : submit(); } }}>
         <Field label="Name"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} style={inputStyle} placeholder={`Optional — auto: ${subtype.trim() || "Subtype"} · ${counterparty.trim() || counterpartyLabel}`} /></Field>
         {showCounterparty && (
@@ -314,11 +329,13 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
           </label>
         )}
 
+        {saveError && <div style={{ fontSize: 12, color: C.debit }}>{saveError}</div>}
+
         <div className="flex justify-between items-center mt-2">
           {onDelete ? <button type="button" onClick={onDelete} className="flex items-center gap-1 text-sm" style={{ color: C.debit }}><Trash2 size={14} /> Delete</button> : <span />}
           <div className="flex gap-2">
-            <button type="button" onClick={onCancel} className="px-3 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}` }}>Cancel</button>
-            <button type="button" onClick={submit} className="px-3 py-1.5 rounded text-sm" style={{ background: C.ink, color: C.paper }}>Save</button>
+            <button type="button" onClick={cancel} disabled={saving} className="px-3 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}` }}>Cancel</button>
+            <button type="button" onClick={submit} disabled={saving} className="px-3 py-1.5 rounded text-sm" style={{ background: C.ink, color: C.paper }}>Save</button>
           </div>
         </div>
       </div>

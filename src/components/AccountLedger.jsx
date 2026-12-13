@@ -44,7 +44,7 @@ function blankDraft(date, presetOtherId) {
   };
 }
 
-export function AccountLedger({ account, accounts, currencies, symbols, groupLevels, activeTaxYearStart, balance, knownTags = [], onEditAccount, onLedgerOperations, onStatementImported, guardRef }) {
+export function AccountLedger({ account, accounts, currencies, symbols, groupLevels, activeTaxYearStart, balance, knownTags = [], onEditAccount, onLedgerOperations, onNewAccount, onStatementImported, guardRef }) {
   const [draft, setDraft] = useState(null);
   const [draftError, setDraftError] = useState("");
   const [view, setView] = useState("ledger");
@@ -417,6 +417,7 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
 
       {quickLinking && (
         <QuickLink
+          onNewAccount={onNewAccount}
           account={account}
           accounts={accounts}
           symbols={symbols}
@@ -517,6 +518,7 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
                   removeOtherLine={removeOtherLine}
                   selectMatchForOtherLine={selectMatchForOtherLine}
                   addOtherLine={addOtherLine}
+                  onNewAccount={onNewAccount}
                   paddingLeft={128}
                 />
 

@@ -228,7 +228,7 @@ export function useOtherLines(account, accounts, draft, setDraft, smartDefaultFo
 // an account picker, then either plain In/Out + amount, or (for an
 // investment account) units and cost fields, plus that leg's own match
 // suggestions when it doesn't have an account chosen yet.
-export function OtherLinesEditor({ draft, account, accounts, symbols, groupLevels, otherLineCandidates, updateOtherLine, removeOtherLine, selectMatchForOtherLine, addOtherLine, paddingLeft }) {
+export function OtherLinesEditor({ draft, account, accounts, symbols, groupLevels, otherLineCandidates, updateOtherLine, removeOtherLine, selectMatchForOtherLine, addOtherLine, onNewAccount, paddingLeft }) {
   return (
     <>
       {draft.otherLines.length > 0 && (
@@ -248,6 +248,7 @@ export function OtherLinesEditor({ draft, account, accounts, symbols, groupLevel
                     groupLevels={groupLevels}
                     value={ol.accountId}
                     onChange={(id) => updateOtherLine(ol.key, { accountId: id })}
+                    onNewAccount={(initial) => onNewAccount({ ...initial, currency: account.type === "investment" ? account.symbolCurrency : account.currency })}
                   />
 
                   {isStock ? (

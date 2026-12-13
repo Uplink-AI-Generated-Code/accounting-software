@@ -12,7 +12,7 @@ import { ModalShell, Field, miniInput } from "./ui";
 // Links every unmatched entry of one account with a given description to
 // another account (typically an income or expense one) in one go. The list
 // shown is exactly what will be linked.
-export function QuickLink({ account, accounts, symbols, groupLevels, records, activeTaxYearStart, onClose, onLink }) {
+export function QuickLink({ account, accounts, symbols, groupLevels, records, activeTaxYearStart, onClose, onLink, onNewAccount }) {
   const [mode, setMode] = useState("contains");
   const [text, setText] = useState("");
   const [targetId, setTargetId] = useState("");
@@ -70,7 +70,7 @@ export function QuickLink({ account, accounts, symbols, groupLevels, records, ac
         </div>
       </div>
       <Field label="Link to account">
-        <AccountPicker accounts={targets} allAccounts={accounts} symbols={symbols} groupLevels={groupLevels} value={targetId} onChange={setTargetId} />
+        <AccountPicker accounts={targets} allAccounts={accounts} symbols={symbols} groupLevels={groupLevels} value={targetId} onChange={setTargetId} onNewAccount={(initial) => onNewAccount({ ...initial, type: "expense", currency: account.currency })} />
       </Field>
 
       {text.trim() && (

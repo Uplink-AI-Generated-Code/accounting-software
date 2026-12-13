@@ -1414,6 +1414,12 @@ year's file are now all done from inside the running app — see
   select-one widget, not a browsing view, so its search intentionally
   stays a flat, path-annotated list for fast keyboard selection.
 
+- Every `AccountPicker` offers "+ New account" (the typed search text becomes
+  its name), opening `AccountFormModal` on top via `App.jsx`'s
+  `requestNewAccount()`. Unlike `saveAccount`, that save waits for the server
+  before the picker selects the account; one that isn't among the picker's
+  candidates is created but left unselected, with a note.
+
 ## Things intentionally *not* built (don't add without asking)
 
 - No live market price feed / real "current value".

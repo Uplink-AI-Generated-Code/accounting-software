@@ -67,6 +67,9 @@ export default function App() {
   const [showTags, setShowTags] = useState(false);
   const [showReferenceData, setShowReferenceData] = useState(false);
   const [accountForm, setAccountForm] = useState(null);
+  // The new-account form opened from an account picker, over whatever the
+  // picker is in: { initial, resolve }.
+  const [pickerForm, setPickerForm] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null); // { id, entryCount, name }
   const [error, setError] = useState("");
   const hashInitialized = useRef(false);
@@ -286,6 +289,25 @@ export default function App() {
     setAccounts((prev) => (prev.some((a) => a.id === account.id) ? prev.map((a) => (a.id === account.id ? { ...a, ...account } : a)) : [...prev, account]));
     setAccountForm(null);
     api.putAccount(account).then(() => { setStorageOK(true); refreshAccounts(); }).catch(() => setStorageOK(false));
+  }
+
+  function requestNewAccount(initial) {
+    return new Promise((resolve) => setPickerForm({ initial, resolve }));
+  }
+
+  // Unlike saveAccount(), waits for the server: the picker selects the new
+  // account, and the entry being edited must not be saved against one that
+  // doesn't exist yet. A rejection is shown by the form itself.
+  async function saveNewAccount(data) {
+    const account = { ...data, id: uid() };
+    await api.putAccount(account);
+    setStorageOK(true);
+    await refreshAccounts().catch(() => {
+      setAccounts((prev) => [...prev, account]);
+      setStorageOK(false);
+    });
+    pickerForm.resolve(account.id);
+    setPickerForm(null);
   }
 
   function requestDeleteAccount(id) {
@@ -549,6 +571,7 @@ export default function App() {
                 knownTags={knownTags}
                 onEditAccount={() => setAccountForm(selected)}
                 onLedgerOperations={saveLedgerOperations}
+                onNewAccount={requestNewAccount}
                 guardRef={ledgerGuardRef}
               />
             ) : (
@@ -563,6 +586,7 @@ export default function App() {
                 knownTags={knownTags}
                 onEditAccount={() => setAccountForm(selected)}
                 onLedgerOperations={saveLedgerOperations}
+                onNewAccount={requestNewAccount}
                 onStatementImported={refreshAfterLedgerWrite}
                 guardRef={ledgerGuardRef}
               />
@@ -583,6 +607,19 @@ export default function App() {
           onCancel={() => setAccountForm(null)}
           onSave={saveAccount}
           onDelete={accountForm.id ? () => requestDeleteAccount(accountForm.id) : null}
+          onSymbolCreated={(symbol) => setSymbols((prev) => [...prev, symbol])}
+        />
+      )}
+
+      {pickerForm && (
+        <AccountFormModal
+          initial={pickerForm.initial}
+          accounts={accounts}
+          currencies={currencies}
+          symbols={symbols}
+          counterparties={counterparties}
+          onCancel={() => { pickerForm.resolve(null); setPickerForm(null); }}
+          onSave={saveNewAccount}
           onSymbolCreated={(symbol) => setSymbols((prev) => [...prev, symbol])}
         />
       )}

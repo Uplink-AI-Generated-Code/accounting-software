@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import { C } from "../lib/theme";
 import { buildNestedGroups, flattenAllAccounts, leafMatchesQuery } from "../lib/grouping";
 import { displayAccountName } from "../lib/format";
@@ -45,10 +45,33 @@ function GroupNodeList({ nodes, depth, onSelect }) {
 // `flattenAllAccounts`. `accounts` is the already-filtered candidate list
 // (e.g. minus the ledger's own account); `allAccounts` is the full list,
 // needed to resolve an ISA subaccount's inherited counterparty correctly.
-export function AccountPicker({ accounts, allAccounts, symbols, groupLevels, value, onChange, placeholder = "Select account…" }) {
+// `onNewAccount(initial)` opens the new-account form on top of whatever the
+// picker is in, and resolves to the saved account's id.
+export function AccountPicker({ accounts, allAccounts, symbols, groupLevels, value, onChange, onNewAccount, placeholder = "Select account…" }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef(null);
+  const [createdId, setCreatedId] = useState(null);
+  const [notice, setNotice] = useState("");
+
+  // Selected from an effect, not straight after the save: `accounts` and
+  // `onChange` are then the ones that know about the new account. One that
+  // isn't among this picker's candidates is left unselected.
+  useEffect(() => {
+    if (!createdId) return;
+    const created = allAccounts.find((a) => a.id === createdId);
+    if (!created) return;
+    setCreatedId(null);
+    if (accounts.some((a) => a.id === createdId)) onChange(createdId);
+    else setNotice(`${displayAccountName(created)} was created, but can't be used here.`);
+  }, [createdId, accounts, allAccounts, onChange]);
+
+  async function createAccount() {
+    const name = query.trim();
+    setOpen(false);
+    setQuery("");
+    setCreatedId(await onNewAccount({ name }));
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -75,13 +98,16 @@ export function AccountPicker({ accounts, allAccounts, symbols, groupLevels, val
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        style={{ ...miniInput, width: 190, textAlign: "left", cursor: "pointer", color: selected ? C.ink : C.inkFaint }}
-      >
-        {selected ? accountLabel(selected) : placeholder}
-      </button>
+      <div style={{ width: 190 }}>
+        <button
+          type="button"
+          onClick={() => { setOpen(true); setNotice(""); }}
+          style={{ ...miniInput, textAlign: "left", cursor: "pointer", color: selected ? C.ink : C.inkFaint }}
+        >
+          {selected ? accountLabel(selected) : placeholder}
+        </button>
+        {notice && <div style={{ fontSize: 11.5, color: C.debit, marginTop: 3 }}>{notice}</div>}
+      </div>
     );
   }
 
@@ -125,6 +151,14 @@ export function AccountPicker({ accounts, allAccounts, symbols, groupLevels, val
             <GroupNodeList nodes={tree} depth={0} onSelect={select} />
           )}
         </div>
+        <button
+          type="button"
+          onClick={createAccount}
+          className="flex items-center gap-1.5 w-full text-left"
+          style={{ borderTop: `1px solid ${C.lineSoft}`, marginTop: 4, padding: "6px 6px 1px", fontSize: 12.5, color: C.inkSoft }}
+        >
+          <Plus size={13} /> New account{query.trim() ? ` “${query.trim()}”` : ""}
+        </button>
       </div>
     </div>
   );

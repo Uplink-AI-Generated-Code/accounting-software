@@ -46,7 +46,7 @@ function blankStockDraft(date) {
   };
 }
 
-export function StockLedger({ account, accounts, symbols, currencies, groupLevels, activeTaxYearStart, balance, knownTags = [], onEditAccount, onLedgerOperations, guardRef }) {
+export function StockLedger({ account, accounts, symbols, currencies, groupLevels, activeTaxYearStart, balance, knownTags = [], onEditAccount, onLedgerOperations, onNewAccount, guardRef }) {
   const [draft, setDraft] = useState(null);
   const [draftError, setDraftError] = useState("");
   const [view, setView] = useState("ledger");
@@ -483,6 +483,7 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
                   removeOtherLine={removeOtherLine}
                   selectMatchForOtherLine={selectMatchForOtherLine}
                   addOtherLine={addOtherLine}
+                  onNewAccount={onNewAccount}
                   paddingLeft={118}
                 />
 
