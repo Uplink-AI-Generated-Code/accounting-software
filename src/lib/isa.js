@@ -40,6 +40,20 @@ export function dateOutsideTaxYear(dateISO, startYear) {
   const { start, end } = taxYearBounds(startYear);
   return dateISO < start || dateISO > end;
 }
+// The date a new entry starts with: the latest date among this account's
+// own lines, or the tax year's first day if it has none. Lines past the
+// year's end are skipped, since a new line dated there can't be saved.
+// `startYear` is null only for a wholly blank ledger, where `today` is
+// all there is to go on.
+export function defaultEntryDate(records, accountId, startYear, today) {
+  const bounds = startYear == null ? null : taxYearBounds(startYear);
+  let latest = "";
+  records.forEach((r) => r.lines.forEach((l) => {
+    if (l.accountId !== accountId || (bounds && l.date > bounds.end)) return;
+    if (l.date > latest) latest = l.date;
+  }));
+  return latest || (bounds ? bounds.start : today);
+}
 // Rules in effect for a given tax year — falls back to the latest known
 // rule set for any year beyond the table, since allowances don't lapse.
 // Over-65s are exempt from the Cash ISA sub-cap once it exists.

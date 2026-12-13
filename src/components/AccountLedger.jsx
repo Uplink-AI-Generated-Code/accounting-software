@@ -5,7 +5,7 @@ import { fmt, todayISO, fmtDate, displayAccountName, fracWidth } from "../lib/fo
 import { parseOrZero, add, sub, neg, abs, isZero, isNegative, isPositive, isNonZero } from "../lib/decimal";
 import { reorderSameDate } from "../lib/grouping";
 import { formatCandidateAmount, candidateIsNegative, balanceHint } from "../lib/matching";
-import { dateOutsideTaxYear, taxYearBounds } from "../lib/isa";
+import { dateOutsideTaxYear, taxYearBounds, defaultEntryDate } from "../lib/isa";
 import { buildSaveOperations, buildUnlinkOperations, buildDeleteOperations, buildReorderOperations } from "../lib/ledgerOperations";
 import { blankOtherLine, useOtherLines, OtherLinesEditor } from "./otherLines";
 import { StatementImport } from "./StatementImport";
@@ -24,12 +24,12 @@ function rowKey(record) {
   return record.transactionId || `line-${record.lines[0].id}`;
 }
 
-function blankDraft(presetOtherId) {
+function blankDraft(date, presetOtherId) {
   return {
     mode: "new",
     transactionId: null,
     lineId: null,
-    date: todayISO(),
+    date,
     description: "",
     tags: [],
     otherLines: presetOtherId ? [blankOtherLine(presetOtherId)] : [],
@@ -380,7 +380,7 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
             </button>
           )}
           <button
-            onClick={() => { setDraft(blankDraft()); setDraftError(""); }}
+            onClick={() => { setDraft(blankDraft(defaultEntryDate(records, account.id, activeTaxYearStart, todayISO()))); setDraftError(""); }}
             disabled={!!draft || !loaded}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded"
             style={{ background: draft || !loaded ? C.inkFaint : C.ink, color: C.paper, fontSize: 13, cursor: draft || !loaded ? "default" : "pointer" }}
