@@ -164,3 +164,31 @@ export function reorderSameDate(rows, fromIdx, toIdx) {
     return { lineId, line: { ...line, order: seq } };
   });
 }
+
+// Where a new entry goes among this account's same-date lines: directly
+// under the row `afterKey` names, or at the bottom of its date when that
+// row isn't on this date (or none was named). Returns the `order` to give
+// the new line (undefined when it's alone on its date) and patches for any
+// existing lines that must be renumbered to make room, in the same shape
+// as reorderSameDate()'s.
+export function placeNewLine(records, accountId, date, afterKey) {
+  const group = records
+    .flatMap((r) => {
+      const line = r.lines.find((l) => l.accountId === accountId);
+      return line && line.date === date ? [{ key: r.transactionId || `line-${line.id}`, line }] : [];
+    })
+    .sort((a, b) => (a.line.order ?? 0) - (b.line.order ?? 0) || a.key.localeCompare(b.key));
+  if (group.length === 0) return { order: undefined, patches: [] };
+  const anchor = group.findIndex((r) => r.key === afterKey);
+  if (anchor === -1 || anchor === group.length - 1) {
+    return { order: (group[group.length - 1].line.order ?? 0) + 1, patches: [] };
+  }
+  const order = anchor + 1;
+  const patches = group.flatMap(({ line }, i) => {
+    const seq = i < order ? i : i + 1;
+    if ((line.order ?? 0) === seq) return [];
+    const { id: lineId, ...rest } = line;
+    return [{ lineId, line: { ...rest, order: seq } }];
+  });
+  return { order, patches };
+}

@@ -99,6 +99,8 @@ Frontend: Vite + React, `yarn.lock` is the checked-in lockfile (no
   decimal-cases.json`), `src/lib/format.js` (`format.test.js`:
   `fmt`/`fmtPlain`/`fmtUnits` never rounding, always showing at least
   `scale` decimals and every stored digit beyond it), and
+  `src/lib/grouping.js` (`grouping.test.js`: `placeNewLine`, where a new
+  entry lands among same-date rows), and
   `src/lib/stockMath.js` (`stockMath.test.js`: the `stockPlaces` cases of
   the same shared fixture, cross-checked against the PHP
   `StockPrecisionTest` — see "Stock valuation" below); see "Amounts,

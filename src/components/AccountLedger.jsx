@@ -3,7 +3,7 @@ import { Plus, Trash2, Check, X, ArrowLeftRight, AlertTriangle, Pencil, Unlink2,
 import { C, TYPES } from "../lib/theme";
 import { fmt, todayISO, fmtDate, displayAccountName, fracWidth } from "../lib/format";
 import { parseOrZero, add, sub, neg, abs, isZero, isNegative, isPositive, isNonZero } from "../lib/decimal";
-import { reorderSameDate } from "../lib/grouping";
+import { reorderSameDate, placeNewLine } from "../lib/grouping";
 import { formatCandidateAmount, candidateIsNegative, balanceHint } from "../lib/matching";
 import { dateOutsideTaxYear, taxYearBounds, defaultEntryDate } from "../lib/isa";
 import { buildSaveOperations, buildUnlinkOperations, buildDeleteOperations, buildReorderOperations } from "../lib/ledgerOperations";
@@ -78,6 +78,13 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
   // full lines array a save of this record would carry. No `id` here:
   // ledgerOperations.js decides the record's identity (transactionId or
   // lineId) separately from this content.
+  // A new entry's place among the lines already on its date — see
+  // lib/grouping.js's placeNewLine().
+  const placement = useMemo(
+    () => (draft && draft.mode === "new" ? placeNewLine(records, account.id, draft.date, draft.afterKey) : null),
+    [records, draft, account]
+  );
+
   function draftLines(d) {
     const delta = draftDelta(d);
     const line1 = { accountId: account.id, amount: delta, date: d.date || todayISO(), description: (d.description || "").trim() };
@@ -90,6 +97,7 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
     // old position means nothing.
     const original = d.mode === "edit" ? d.originalRecord.lines.find((l) => l.accountId === account.id) : null;
     if (original && original.order !== undefined && original.date === line1.date) line1.order = original.order;
+    if (d.mode === "new" && placement?.order !== undefined) line1.order = placement.order;
 
     // The exchange tag is kept regardless of whether this leg is linked —
     // it's useful as a record of the rate at entry time even once a real
@@ -165,6 +173,8 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
       });
     }
     if (draft && draft.mode === "new") {
+      const moved = new Map(placement.patches.map((x) => [x.lineId, x.line.order]));
+      list = list.map((r) => ({ ...r, lines: r.lines.map((l) => (moved.has(l.id) ? { ...l, order: moved.get(l.id) } : l)) }));
       list = [...list, { transactionId: "DRAFT_NEW", lines: draftLines(draft) }];
     }
     return list;
@@ -316,7 +326,9 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
       newLines,
       splitOffLineIds: draft.splitOffLines.map((l) => l.id),
     });
-    onLedgerOperations(operations).then(reload);
+    // Renumbering the neighbours goes in the same batch as the new line.
+    const renumber = placement ? buildReorderOperations(placement.patches) : [];
+    onLedgerOperations([...renumber, ...operations]).then(reload);
     setDraft(null);
     setDraftError("");
     return true;
@@ -402,7 +414,7 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
         <BalanceChart account={account} transactions={records} activeTaxYearStart={activeTaxYearStart} />
       ) : (
       <div style={{ border: `1px solid ${C.line}`, borderRadius: 6, overflow: "hidden", background: C.card }}>
-        <div className="grid" style={{ gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 80px", fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.6, color: C.inkFaint, padding: "10px 16px", borderBottom: `1px solid ${C.line}` }}>
+        <div className="grid" style={{ gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 100px", fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.6, color: C.inkFaint, padding: "10px 16px", borderBottom: `1px solid ${C.line}` }}>
           <div>Date</div><div>Description</div><div>Transfer</div><div className="text-right">Out</div><div className="text-right">In</div><div className="text-right">Balance</div><div />
         </div>
 
@@ -411,7 +423,7 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
         {loaded && isNonZero(account.openingBalance) && (
           <div
             className="grid"
-            style={{ gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 80px", fontSize: 13.5, padding: "10px 16px", borderBottom: `1px solid ${C.lineSoft}`, alignItems: "center", color: C.inkFaint }}
+            style={{ gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 100px", fontSize: 13.5, padding: "10px 16px", borderBottom: `1px solid ${C.lineSoft}`, alignItems: "center", color: C.inkFaint }}
           >
             <div style={{ fontSize: 12.5 }}>—</div>
             <div style={{ fontStyle: "italic" }}>Opening balance</div>
@@ -441,13 +453,13 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
           const iconColor = unbalanced ? C.debit : C.gold;
           const flagBg = unbalanced ? C.debitBg : single ? C.goldBg : "transparent";
           const flagBorder = unbalanced ? C.debit : single ? C.gold : "transparent";
-          const hasAbove = idx > 0 && rows[idx - 1].line.date === r.line.date;
-          const hasBelow = idx < rows.length - 1 && rows[idx + 1].line.date === r.line.date;
+          const hasAbove = !draft && idx > 0 && rows[idx - 1].line.date === r.line.date;
+          const hasBelow = !draft && idx < rows.length - 1 && rows[idx + 1].line.date === r.line.date;
 
           if (isEditing) {
             return (
               <div key={key} ref={(el) => (rowRefs.current[key] = el)} style={{ borderBottom: `1px solid ${C.lineSoft}`, background: C.paperDim, padding: "10px 16px" }}>
-                <div className="grid items-center" style={{ gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 80px", gap: 8 }}>
+                <div className="grid items-center" style={{ gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 100px", gap: 8 }}>
                   <input type="date" autoFocus value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} style={miniInput} />
                   <input type="text" placeholder="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} style={miniInput} />
                   <div style={{ fontSize: 12, color: C.inkFaint, fontStyle: draft.otherLines.length === 0 ? "italic" : "normal" }}>
@@ -499,7 +511,7 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
                     </span>
                   </label>
                   {draft.exchangeChecked && (
-                    <div className="grid items-center mt-1.5" style={{ gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 80px", gap: 8 }}>
+                    <div className="grid items-center mt-1.5" style={{ gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 100px", gap: 8 }}>
                       <div />
                       <select value={draft.exchangeCurrency} onChange={(e) => setDraft({ ...draft, exchangeCurrency: e.target.value })} style={{ ...miniInput, width: 90 }}>
                         <option value="">currency…</option>
@@ -576,7 +588,7 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
               onClick={() => (draft || isDragClick() ? null : startEdit(r.record))}
               className="grid ll-row cursor-pointer"
               style={{
-                gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 80px",
+                gridTemplateColumns: "120px 1fr 170px 100px 100px 120px 100px",
                 fontSize: 13.5,
                 padding: "10px 16px 10px 13px",
                 borderBottom: `1px solid ${C.lineSoft}`,
@@ -620,6 +632,14 @@ export function AccountLedger({ account, accounts, currencies, symbols, groupLev
                     <ChevronDown size={13} color={C.inkFaint} />
                   </button>
                 )}
+                <button
+                  onClick={(e) => { e.stopPropagation(); setDraft({ ...blankDraft(r.line.date), afterKey: r.key }); setDraftError(""); }}
+                  disabled={!!draft}
+                  title="Add entry below"
+                  style={{ padding: 2, visibility: draft ? "hidden" : "visible" }}
+                >
+                  <Plus size={13} color={C.inkFaint} />
+                </button>
                 <Pencil size={13} color={C.inkFaint} />
               </div>
             </div>

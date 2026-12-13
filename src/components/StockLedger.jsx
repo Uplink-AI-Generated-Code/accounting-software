@@ -3,7 +3,7 @@ import { Plus, Trash2, Check, X, AlertTriangle, Pencil, Unlink2, TrendingUp, Tab
 import { C } from "../lib/theme";
 import { fmt, fmtPlain, fmtUnits, todayISO, fmtDate, displayAccountName, fracWidth } from "../lib/format";
 import { parseDecimal, parseOrZero, add, sub, neg, abs, isZero, isNegative, isPositive, isNonZero, divide, round } from "../lib/decimal";
-import { reorderSameDate } from "../lib/grouping";
+import { reorderSameDate, placeNewLine } from "../lib/grouping";
 import { applyCostBasisLine, applyPortfolioValueLine, stockPlaces } from "../lib/stockMath";
 import { formatCandidateAmount, candidateIsNegative } from "../lib/matching";
 import { dateOutsideTaxYear, taxYearBounds, defaultEntryDate } from "../lib/isa";
@@ -85,6 +85,13 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
     }
   );
 
+  // A new entry's place among the lines already on its date — see
+  // lib/grouping.js's placeNewLine().
+  const placement = useMemo(
+    () => (draft && draft.mode === "new" ? placeNewLine(records, account.id, draft.date, draft.afterKey) : null),
+    [records, draft, account]
+  );
+
   function draftLines(d) {
     const unitsDelta = unitsDeltaOf(d);
     const cashNatural = cashDeltaOf(d);
@@ -103,6 +110,7 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
     // old position means nothing.
     const original = d.mode === "edit" ? d.originalRecord.lines.find((l) => l.accountId === account.id) : null;
     if (original && original.order !== undefined && original.date === line1.date) line1.order = original.order;
+    if (d.mode === "new" && placement?.order !== undefined) line1.order = placement.order;
 
     const activeOtherLines = d.otherLines.filter((ol) => {
       if (!ol.accountId) return false;
@@ -141,6 +149,8 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
       });
     }
     if (draft && draft.mode === "new") {
+      const moved = new Map(placement.patches.map((x) => [x.lineId, x.line.order]));
+      list = list.map((r) => ({ ...r, lines: r.lines.map((l) => (moved.has(l.id) ? { ...l, order: moved.get(l.id) } : l)) }));
       list = [...list, { transactionId: "DRAFT_NEW", lines: draftLines(draft) }];
     }
     return list;
@@ -309,7 +319,9 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
       newLines,
       splitOffLineIds: draft.splitOffLines.map((l) => l.id),
     });
-    onLedgerOperations(operations).then(reload);
+    // Renumbering the neighbours goes in the same batch as the new line.
+    const renumber = placement ? buildReorderOperations(placement.patches) : [];
+    onLedgerOperations([...renumber, ...operations]).then(reload);
     setDraft(null);
     setDraftError("");
     return true;
@@ -338,7 +350,7 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
     };
   });
 
-  const gridCols = "110px 1fr 90px 90px 110px 80px";
+  const gridCols = "110px 1fr 90px 90px 110px 100px";
 
   return (
     <div>
@@ -412,8 +424,8 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
           const unitsIn = isPositive(r.line.amount) ? r.line.amount : null;
           const natural = r.line.cashValue !== undefined ? neg(r.line.cashValue) : null;
           const unmatched = r.record.transactionId === null;
-          const hasAbove = idx > 0 && rows[idx - 1].line.date === r.line.date;
-          const hasBelow = idx < rows.length - 1 && rows[idx + 1].line.date === r.line.date;
+          const hasAbove = !draft && idx > 0 && rows[idx - 1].line.date === r.line.date;
+          const hasBelow = !draft && idx < rows.length - 1 && rows[idx + 1].line.date === r.line.date;
 
           if (isEditing) {
             const unitsSide = draft.unitsOutStr !== "" && draft.unitsInStr === "" ? "out" : "in";
@@ -558,6 +570,14 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
                       <ChevronDown size={13} color={C.inkFaint} />
                     </button>
                   )}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setDraft({ ...blankStockDraft(r.line.date), afterKey: r.key }); setDraftError(""); }}
+                    disabled={!!draft}
+                    title="Add trade below"
+                    style={{ padding: 2, visibility: draft ? "hidden" : "visible" }}
+                  >
+                    <Plus size={13} color={C.inkFaint} />
+                  </button>
                   <Pencil size={13} color={C.inkFaint} />
                 </div>
               </div>
