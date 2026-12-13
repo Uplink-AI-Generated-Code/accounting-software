@@ -5,14 +5,22 @@ import { isNegative } from "../lib/decimal";
 import { formatCandidateAmount, initialBulkSelection } from "../lib/matching";
 import { buildBulkMatchOperations } from "../lib/ledgerOperations";
 import { getBulkMatches } from "../api";
-import { ModalShell, miniInput } from "./ui";
+import { ModalShell } from "./ui";
 
 const columns = "22px minmax(0, 1fr) minmax(0, 1.4fr)";
-const clip = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+// A bank reference can be one long unbroken word.
+const wrap = { overflowWrap: "anywhere" };
 
 function describe(candidate) {
   const { account, line } = candidate;
-  return [displayAccountName(account), fmtDate(line.date), line.description, formatCandidateAmount(candidate)].filter(Boolean).join(" · ");
+  return (
+    <>
+      {[displayAccountName(account), fmtDate(line.date), line.description].filter(Boolean).join(" · ")}
+      {" · "}
+      {/* never broken between the minus sign and the figure */}
+      <span style={{ whiteSpace: "nowrap" }}>{formatCandidateAmount(candidate)}</span>
+    </>
+  );
 }
 
 // Every unmatched entry of one account that has a possible match, to link
@@ -78,20 +86,27 @@ export function BulkMatch({ account, onClose, onLink }) {
               const { candidateId, ticked: on } = selection[r.line.id];
               const only = r.candidates.length === 1 ? r.candidates[0] : null;
               return (
-                <div key={r.line.id} className="grid items-center gap-2" style={{ gridTemplateColumns: columns, fontSize: 12.5, padding: "5px 8px", borderBottom: `1px solid ${C.lineSoft}` }}>
-                  <input type="checkbox" aria-label={`Match ${r.line.description || "entry"} of ${fmtDate(r.line.date)}`} checked={on} disabled={!on && takenElsewhere(candidateId, r.line.id)} onChange={(e) => update(r.line.id, { ticked: e.target.checked })} />
+                <div key={r.line.id} className="grid items-start gap-2" style={{ gridTemplateColumns: columns, fontSize: 12.5, padding: "5px 8px", borderBottom: `1px solid ${C.lineSoft}` }}>
+                  <input type="checkbox" style={{ marginTop: 3 }} aria-label={`Match ${r.line.description || "entry"} of ${fmtDate(r.line.date)}`} checked={on} disabled={!on && takenElsewhere(candidateId, r.line.id)} onChange={(e) => update(r.line.id, { ticked: e.target.checked })} />
                   <div style={{ minWidth: 0 }}>
-                    <div style={clip} title={r.line.description}>{r.line.description || "—"}</div>
+                    <div style={wrap}>{r.line.description || "—"}</div>
                     <div style={{ color: C.inkFaint }}>{fmtDate(r.line.date)} · <span className="ll-mono" style={{ color: isNegative(r.line.amount) ? C.debit : C.credit }}>{fmt(r.line.amount, account.currency)}</span></div>
                   </div>
                   {only ? (
-                    <div style={{ ...clip, color: takenElsewhere(only.lineId, r.line.id) ? C.inkFaint : C.ink }} title={describe(only)}>{describe(only)}</div>
+                    <div style={{ ...wrap, color: takenElsewhere(only.lineId, r.line.id) ? C.inkFaint : C.ink }}>{describe(only)}</div>
                   ) : (
-                    <select aria-label="Match with" value={candidateId} onChange={(e) => update(r.line.id, { candidateId: Number(e.target.value), ticked: true })} style={{ ...miniInput, fontSize: 12.5 }}>
-                      {r.candidates.map((c) => (
-                        <option key={c.lineId} value={c.lineId} disabled={takenElsewhere(c.lineId, r.line.id)}>{describe(c)}</option>
-                      ))}
-                    </select>
+                    // radios, not a <select>: its options can't wrap
+                    <div role="radiogroup" aria-label="Match with" className="flex flex-col gap-1">
+                      {r.candidates.map((c) => {
+                        const used = takenElsewhere(c.lineId, r.line.id);
+                        return (
+                          <label key={c.lineId} className="flex items-start gap-1.5" style={{ ...wrap, color: used ? C.inkFaint : C.ink }}>
+                            <input type="radio" name={`match-${r.line.id}`} checked={candidateId === c.lineId} disabled={used} onChange={() => update(r.line.id, { candidateId: c.lineId, ticked: true })} style={{ marginTop: 3 }} />
+                            <span style={{ minWidth: 0 }}>{describe(c)}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
               );

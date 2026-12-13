@@ -82,7 +82,7 @@ export function QuickLink({ account, accounts, symbols, groupLevels, records, ac
               {lines.map((l) => (
                 <div key={l.id} className="flex gap-2" style={{ fontSize: 12.5, padding: "3px 8px", borderBottom: `1px solid ${C.lineSoft}` }}>
                   <span style={{ flex: "0 0 90px", color: C.inkFaint }}>{fmtDate(l.date)}</span>
-                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={l.description}>{l.description}</span>
+                  <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{l.description}</span>
                   <span className="ll-mono" style={{ color: isNegative(l.amount) ? C.debit : C.credit }}>{fmt(l.amount, account.currency)}</span>
                 </div>
               ))}
