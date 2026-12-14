@@ -605,14 +605,14 @@ below) and no linter, but otherwise no test suite.
 - `src/lib/ledgerOperations.js` is where every UI transition (plain edit,
   merge, unlink, split-off, 2→1 demotion, same-date reorder) gets
   translated into `POST /api/ledger/batch` operations — see the endpoint
-  description under "Backend" above. `rowKey(record)` in
-  `AccountLedger.jsx`/`StockLedger.jsx` (`record.transactionId ||
-  \`line-${record.lines[0].id}\``) is the client-side row identity used
-  for React keys, row-ref tracking, and matching the row currently being
-  edited — **a standalone line's substituted draft in `effectiveRecords`
-  must keep `lines[0].id` set to the real line id**, or `rowKey()` on the
-  live-edited row silently stops matching `editingKey` and the row can no
-  longer be opened for editing (this exact bug shipped once — the
+  description under "Backend" above. A ledger row is one **line**, not one record: a record can hold several
+  lines of the same account, so never pick an account's line with
+  `lines.find()` — use `lib/grouping.js`'s `accountRows()`. Its `line-<id>`
+  key is the client-side row identity used for React keys, row-ref
+  tracking, and matching the row currently being edited — **the substituted
+  draft in `effectiveRecords` must keep its own line's `id` set to the real
+  line id**, or the live-edited row silently stops matching `editingKey` and
+  the row can no longer be opened for editing (this exact bug shipped once — the
   `draftLines()` helper intentionally omits `id` when building the lines
   a save would send, so the `effectiveRecords` substitution has to add it
   back in for display purposes).

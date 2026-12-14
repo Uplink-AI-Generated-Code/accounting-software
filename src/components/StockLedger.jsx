@@ -3,7 +3,7 @@ import { Plus, Trash2, Check, X, AlertTriangle, Pencil, Unlink2, TrendingUp, Tab
 import { C } from "../lib/theme";
 import { fmt, fmtPlain, fmtUnits, todayISO, fmtDate, displayAccountName, fracWidth } from "../lib/format";
 import { parseDecimal, parseOrZero, add, sub, neg, abs, isZero, isNegative, isPositive, isNonZero, divide, round } from "../lib/decimal";
-import { reorderSameDate, placeNewLine } from "../lib/grouping";
+import { accountRows, reorderSameDate, placeNewLine } from "../lib/grouping";
 import { applyCostBasisLine, applyPortfolioValueLine, stockPlaces } from "../lib/stockMath";
 import { formatCandidateAmount, candidateIsNegative } from "../lib/matching";
 import { dateOutsideTaxYear, taxYearBounds, defaultEntryDate } from "../lib/isa";
@@ -24,11 +24,6 @@ import { symbolKey } from "../lib/symbolKey";
    exactly one symbol and one trading currency (set at account creation),
    trades don't need to ask for either.
 --------------------------------------------------------- */
-
-// A record's stable row identity — see AccountLedger.jsx's rowKey().
-function rowKey(record) {
-  return record.transactionId || `line-${record.lines[0].id}`;
-}
 
 function blankStockDraft(date) {
   return {
@@ -108,7 +103,7 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
     // would clear it (updateLine replaces the whole line). Only while the
     // date is unchanged: a different date is a different group, where the
     // old position means nothing.
-    const original = d.mode === "edit" ? d.originalRecord.lines.find((l) => l.accountId === account.id) : null;
+    const original = d.mode === "edit" ? d.originalRecord.lines.find((l) => l.id === d.lineId) : null;
     if (original && original.order !== undefined && original.date === line1.date) line1.order = original.order;
     if (d.mode === "new" && placement?.order !== undefined) line1.order = placement.order;
 
@@ -121,14 +116,20 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
     return [line1, ...activeOtherLines.map((ol) => resolveOtherLine(d, ol))];
   }
 
-  const editingKey = draft ? (draft.mode === "edit" ? (draft.transactionId || `line-${draft.lineId}`) : "DRAFT_NEW") : null;
+  const editingKey = draft ? (draft.mode === "edit" ? `line-${draft.lineId}` : "DRAFT_NEW") : null;
+
+  // Other lines of this account in the entry being edited. Each has its own
+  // row, so a save leaves them alone and they aren't offered as legs here.
+  const siblings = draft?.mode === "edit"
+    ? draft.originalRecord.lines.filter((l) => l.accountId === account.id && l.id !== draft.lineId)
+    : [];
 
   // Match candidates for the trade's own tag — only offered before any
   // other leg has been added, since matching decides what the first one
   // should be. Same "-cashValue" convention as mirrored mode elsewhere —
   // see api.getMatchCandidates.
   const matchParams = useMemo(() => {
-    if (!draft || draft.otherLines.length > 0) return null;
+    if (!draft || draft.otherLines.length > 0 || siblings.length > 0) return null;
     if (isZero(unitsDeltaOf(draft)) || !draft.date) return null;
     if (draft.valueStr === "") return null;
     const targetAmount = cashDeltaOf(draft); // = -cashValue, i.e. the real counterpart's own amount
@@ -140,12 +141,10 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
   const effectiveRecords = useMemo(() => {
     let list = records;
     if (draft && draft.mode === "edit") {
-      const key = draft.transactionId || `line-${draft.lineId}`;
       list = list.map((r) => {
-        if (rowKey(r) !== key) return r;
-        const lines = draftLines(draft);
-        if (!draft.transactionId) lines[0] = { ...lines[0], id: draft.lineId };
-        return { transactionId: draft.transactionId, lines };
+        if (!r.lines.some((l) => l.id === draft.lineId)) return r;
+        const [own, ...legs] = draftLines(draft);
+        return { transactionId: draft.transactionId, lines: [{ ...own, id: draft.lineId }, ...legs, ...siblings] };
       });
     }
     if (draft && draft.mode === "new") {
@@ -161,15 +160,6 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
   // balanced by this account's own line's own date, since the cash leg of
   // a trade can carry a different date.
   const rows = useMemo(() => {
-    const relevant = effectiveRecords
-      .filter((r) => r.lines.some((l) => l.accountId === account.id))
-      .map((r) => ({ record: r, line: r.lines.find((l) => l.accountId === account.id) }));
-    const sorted = relevant.sort((a, b) => {
-      if (a.line.date !== b.line.date) return a.line.date < b.line.date ? -1 : 1;
-      const ao = a.line.order ?? 0, bo = b.line.order ?? 0;
-      if (ao !== bo) return ao - bo;
-      return rowKey(a.record).localeCompare(rowKey(b.record));
-    });
     let running = account.openingBalance ?? "0";
     // Seeded from the account's carried-forward opening position (see
     // CLAUDE.md's "The active tax year"/app:new-year and
@@ -180,12 +170,12 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
     const openingCost = account.openingBalanceCashValue ?? "0";
     const costState = { units: openingUnits, cost: openingCost };
     const valueState = { units: openingUnits, lastCashValue: openingCost, lastUnits: openingUnits, value: isZero(openingUnits) ? "0" : openingCost };
-    return sorted.map(({ record, line }) => {
+    return accountRows(effectiveRecords, account.id).map(({ record, line, key }) => {
       running = add(running, line.amount ?? "0");
       applyCostBasisLine(costState, line);
       applyPortfolioValueLine(valueState, line);
-      const others = record.lines.filter((l) => l.accountId !== account.id).map((l) => accounts.find((a) => a.id === l.accountId)).filter(Boolean);
-      return { record, line, running, runningCost: costState.cost, runningValue: valueState.value, others, key: rowKey(record) };
+      const others = record.lines.filter((l) => l !== line).map((l) => accounts.find((a) => a.id === l.accountId)).filter(Boolean);
+      return { record, line, running, runningCost: costState.cost, runningValue: valueState.value, others, key };
     });
   }, [effectiveRecords, account, accounts]);
 
@@ -216,14 +206,14 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
   // precision instead of a fixed currency scale.
   const avgCost = isPositive(balance) ? round(divide(costBasis, balance), places.pricePlaces) : null;
 
-  function buildDraftFromRecord(record) {
-    const line = record.lines.find((l) => l.accountId === account.id);
+  function buildDraftFromRecord(record, lineId) {
+    const line = record.lines.find((l) => l.id === lineId);
     const others = record.lines.filter((l) => l.accountId !== account.id);
     const naturalCash = line.cashValue !== undefined ? neg(line.cashValue) : "0";
     return {
       mode: "edit",
       transactionId: record.transactionId,
-      lineId: record.transactionId ? null : line.id,
+      lineId,
       originalRecord: record,
       splitOffLines: [],
       date: line.date,
@@ -236,8 +226,8 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
     };
   }
 
-  function startEdit(record) {
-    setDraft(buildDraftFromRecord(record));
+  function startEdit(record, lineId) {
+    setDraft(buildDraftFromRecord(record, lineId));
     setDraftError("");
   }
 
@@ -254,7 +244,7 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
       );
     }
     if (!draft.originalRecord) return false;
-    const fresh = buildDraftFromRecord(draft.originalRecord);
+    const fresh = buildDraftFromRecord(draft.originalRecord, draft.lineId);
     const norm = (d) => JSON.stringify({ ...d, originalRecord: undefined, otherLines: d.otherLines.map(({ key, ...rest }) => rest) });
     return norm(draft) !== norm(fresh);
   }
@@ -292,17 +282,6 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
     reorder(patches, () => onLedgerOperations(buildReorderOperations(patches)));
   }
 
-  // This account's own line's existing id — whether the record was
-  // already standalone (draft.lineId) or already linked (not tracked on
-  // draft directly; found from the original record's own lines) — or
-  // null for a brand-new entry.
-  function primaryLineIdOf(d) {
-    if (d.mode !== "edit") return null;
-    if (d.lineId) return d.lineId;
-    const line = d.originalRecord.lines.find((l) => l.accountId === account.id);
-    return line ? line.id : null;
-  }
-
   function commit() {
     if (!draft) return false;
     if (isZero(unitsDeltaOf(draft))) { setDraftError("Enter units in or out."); return false; }
@@ -315,7 +294,7 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
       return false;
     }
     const operations = buildSaveOperations({
-      primaryLineId: primaryLineIdOf(draft),
+      primaryLineId: draft.mode === "edit" ? draft.lineId : null,
       newLines,
       splitOffLineIds: draft.splitOffLines.map((l) => l.id),
     });
@@ -335,7 +314,7 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
 
   function deleteEntry() {
     if (!draft || !draft.originalRecord) return;
-    onLedgerOperations(buildDeleteOperations(draft.originalRecord, account.id)).then(reload);
+    onLedgerOperations(buildDeleteOperations(draft.lineId)).then(reload);
     setDraft(null);
     setDraftError("");
   }
@@ -472,6 +451,12 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
                   <TagsEditor tags={draft.tags} onChange={(tags) => setDraft({ ...draft, tags })} knownTags={knownTags} />
                 </div>
 
+                {siblings.length > 0 && (
+                  <div className="mt-2" style={{ paddingLeft: 118, fontSize: 11.5, color: C.inkFaint }}>
+                    Also part of this entry, on this account: {siblings.map((l) => `${fmtUnits(l.amount, unitsKey)} units on ${fmtDate(l.date)}`).join(", ")} — edit from its own row.
+                  </div>
+                )}
+
                 <OtherLinesEditor
                   draft={draft}
                   account={account}
@@ -517,7 +502,7 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
 
                 <div className="flex items-center justify-between mt-2">
                   <span style={{ fontSize: 12, color: draftError ? C.debit : C.inkFaint }}>
-                    {draftError || (draft.otherLines.length > 0 ? "Value leg linked" : "Value side unmatched — can be matched to a cash account later")}
+                    {draftError || (draft.otherLines.length > 0 || siblings.length > 0 ? "Value leg linked" : "Value side unmatched — can be matched to a cash account later")}
                   </span>
                   {draft.mode === "edit" && (
                     <div className="flex items-center gap-3">
@@ -536,7 +521,7 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
             <div
               key={key}
               ref={(el) => (rowRefs.current[key] = el)}
-              onClick={() => (draft || isDragClick() ? null : startEdit(r.record))}
+              onClick={() => (draft || isDragClick() ? null : startEdit(r.record, r.line.id))}
               className="ll-row cursor-pointer"
               style={{ padding: "10px 16px", borderBottom: `1px solid ${C.lineSoft}` }}
             >

@@ -78,15 +78,14 @@ export function buildUnlinkOperations(lines) {
   return lines.map((line) => ({ op: "unlinkLine", lineId: line.id }));
 }
 
-// Deletes only the calling account's own leg(s) of a record. A standalone
-// line just goes. A linked transaction never has any other account's
-// line(s) discarded with it — mirroring removeOtherLine()'s "removing a
-// leg never deletes the other side's data" rule (see CLAUDE.md's
-// "Matching and linking"). The backend's deleteLine cascade demotes a
-// lone survivor to standalone, or dissolves the transaction entirely, on
-// its own.
-export function buildDeleteOperations(record, accountId) {
-  return record.lines.filter((l) => l.accountId === accountId).map((l) => ({ op: "deleteLine", lineId: l.id }));
+// Deletes one row's own line and nothing else — neither another account's
+// line(s) nor another line of this account in the same transaction,
+// mirroring removeOtherLine()'s "removing a leg never deletes the other
+// side's data" rule (see CLAUDE.md's "Matching and linking"). The backend's
+// deleteLine cascade demotes a lone survivor to standalone, or dissolves the
+// transaction entirely, on its own.
+export function buildDeleteOperations(lineId) {
+  return [{ op: "deleteLine", lineId }];
 }
 
 // One updateLine per patched line — see lib/grouping.js's

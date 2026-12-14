@@ -6,6 +6,7 @@ import { toNumber, fromNumber, round } from "../lib/decimal";
 import { CHART_INTERVALS, intervalRange, buildDailySeries } from "../lib/chartSeries";
 import { taxYearBounds } from "../lib/isa";
 import { buildCostBasisSeries, buildPortfolioValueSeries, stockPlaces } from "../lib/stockMath";
+import { accountRows } from "../lib/grouping";
 import { miniInput } from "./ui";
 import { symbolKey } from "../lib/symbolKey";
 
@@ -139,7 +140,7 @@ export function BalanceChart({ account, transactions, activeTaxYearStart }) {
   const [customEnd, setCustomEnd] = useState("");
 
   const lines = useMemo(
-    () => transactions.map((t) => t.lines.find((l) => l.accountId === account.id)).filter(Boolean).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
+    () => accountRows(transactions, account.id).map((r) => r.line),
     [transactions, account]
   );
   const rangeCtx = { taxYearStart: activeTaxYearStart, customStart, customEnd };
@@ -217,7 +218,7 @@ export function UnitsChart({ account, transactions, tradingCurrency, activeTaxYe
   const [customEnd, setCustomEnd] = useState("");
 
   const rawLines = useMemo(
-    () => transactions.map((t) => t.lines.find((l) => l.accountId === account.id)).filter(Boolean).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
+    () => accountRows(transactions, account.id).map((r) => r.line),
     [transactions, account]
   );
 

@@ -165,6 +165,28 @@ export function reorderSameDate(rows, fromIdx, toIdx) {
   });
 }
 
+// One ledger row per line on this account, in ledger order: date, then
+// `order`, then the transaction (or lone line) it belongs to. A record can
+// hold several lines of one account — one transfer arriving as two
+// deposits, say — so a row is identified by its line, never its record.
+// A line not saved yet has no id and takes its record's own key.
+export function accountRows(records, accountId) {
+  const tie = (r) => r.record.transactionId || `line-${r.line.id}`;
+  return records
+    .flatMap((record) =>
+      record.lines
+        .filter((line) => line.accountId === accountId)
+        .map((line) => ({ record, line, key: line.id != null ? `line-${line.id}` : record.transactionId }))
+    )
+    .sort(
+      (a, b) =>
+        a.line.date.localeCompare(b.line.date) ||
+        (a.line.order ?? 0) - (b.line.order ?? 0) ||
+        tie(a).localeCompare(tie(b)) ||
+        (a.line.id ?? 0) - (b.line.id ?? 0)
+    );
+}
+
 // Where a new entry goes among this account's same-date lines: directly
 // under the row `afterKey` names, or at the bottom of its date when that
 // row isn't on this date (or none was named). Returns the `order` to give
@@ -172,12 +194,7 @@ export function reorderSameDate(rows, fromIdx, toIdx) {
 // existing lines that must be renumbered to make room, in the same shape
 // as reorderSameDate()'s.
 export function placeNewLine(records, accountId, date, afterKey) {
-  const group = records
-    .flatMap((r) => {
-      const line = r.lines.find((l) => l.accountId === accountId);
-      return line && line.date === date ? [{ key: r.transactionId || `line-${line.id}`, line }] : [];
-    })
-    .sort((a, b) => (a.line.order ?? 0) - (b.line.order ?? 0) || a.key.localeCompare(b.key));
+  const group = accountRows(records, accountId).filter((r) => r.line.date === date);
   if (group.length === 0) return { order: undefined, patches: [] };
   const anchor = group.findIndex((r) => r.key === afterKey);
   if (anchor === -1 || anchor === group.length - 1) {
