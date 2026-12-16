@@ -1328,6 +1328,13 @@ year's file are now all done from inside the running app — see
   `fmt`/`fmtUnits` never round on their own (see "Amounts, currencies,
   and reference data" above) — this is what keeps a chart label from
   ever showing float noise like `66.66666666666667`.
+- **Cost adjustment**: an investment line with `amount` `"0"` and a
+  `cashValue` changes only the cost basis — an accumulation fund's
+  reinvested income (positive) or equalisation (negative). Portfolio value
+  ignores it, and so does the cost walk once nothing is held, so date it
+  before the sale. It links straight to the income account (no cash leg),
+  which balances. `StockLedger` creates one only when `0` is typed as the
+  units.
 - Both live in **two places now**: `src/lib/stockMath.js` still has
   `applyCostBasisLine`/`applyPortfolioValueLine`/`buildCostBasisSeries`/
   `buildPortfolioValueSeries`, used client-side for a stock ledger's own

@@ -67,9 +67,13 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
     const delta = unitsDeltaOf(d);
     if (isPositive(delta)) return neg(mag);
     if (isNegative(delta)) return mag;
-    if (d.unitsInStr !== "") return neg(mag);
-    if (d.unitsOutStr !== "") return mag;
-    return "0";
+    // Zero units is a cost adjustment: the value is added to the cost basis
+    // as typed, so a negative one reduces it.
+    return isCostAdjustment(d) ? neg(mag) : "0";
+  }
+  // Zero has to be typed — a trade with the units forgotten stays an error.
+  function isCostAdjustment(d) {
+    return isZero(unitsDeltaOf(d)) && (d.unitsInStr !== "" || d.unitsOutStr !== "");
   }
 
   const { otherLineFromLine, resolveOtherLine, addOtherLine, removeOtherLine, updateOtherLine, otherLineCandidates, selectMatchForOtherLine } = useOtherLines(
@@ -219,9 +223,10 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
       date: line.date,
       description: line.description || "",
       tags: line.tags || [],
-      unitsInStr: isPositive(line.amount) ? line.amount : "",
+      unitsInStr: isNegative(line.amount) ? "" : line.amount,
       unitsOutStr: isNegative(line.amount) ? neg(line.amount) : "",
-      valueStr: line.cashValue !== undefined ? abs(naturalCash) : "",
+      // A cost adjustment keeps its sign; a trade's comes from its units.
+      valueStr: line.cashValue === undefined ? "" : isZero(line.amount) ? line.cashValue : abs(naturalCash),
       otherLines: others.map((o) => otherLineFromLine(o, o)),
     };
   }
@@ -284,7 +289,12 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
 
   function commit() {
     if (!draft) return false;
-    if (isZero(unitsDeltaOf(draft))) { setDraftError("Enter units in or out."); return false; }
+    if (isZero(unitsDeltaOf(draft))) {
+      if (!isCostAdjustment(draft)) { setDraftError("Enter units in or out (0 for a cost adjustment)."); return false; }
+      if (isZero(parseOrZero(draft.valueStr))) { setDraftError("Enter the amount to add to the cost basis."); return false; }
+      const held = rows.find((r) => r.key === editingKey)?.running ?? "0";
+      if (!isPositive(held)) { setDraftError("No units are held on that date — date the adjustment before the sale."); return false; }
+    }
     const newLines = draftLines(draft);
     // See AccountLedger.jsx's commit() for why every line is checked, not
     // just draft.date, and why this mirrors the backend's own check.
@@ -434,7 +444,7 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
 
                 <div className="mt-2" style={{ paddingLeft: 118 }}>
                   <div style={{ fontSize: 12, color: C.inkSoft, marginBottom: 4 }}>
-                    Value <span style={{ color: C.inkFaint, fontWeight: 400 }}>— {unitsSide === "out" ? "received for the units sold" : "paid for the units acquired"}</span>
+                    {isCostAdjustment(draft) ? "Cost adjustment" : "Value"} <span style={{ color: C.inkFaint, fontWeight: 400 }}>— {isCostAdjustment(draft) ? "added to the cost basis; a negative amount reduces it" : unitsSide === "out" ? "received for the units sold" : "paid for the units acquired"}</span>
                   </div>
                   <div className="grid items-center" style={{ gridTemplateColumns: gridCols, gap: 8 }}>
                     <input
@@ -568,7 +578,9 @@ export function StockLedger({ account, accounts, symbols, currencies, groupLevel
                 </div>
               </div>
               <div style={{ fontSize: 11.5, color: C.inkFaint, marginTop: 3, paddingLeft: 118 }}>
-                {natural !== null && <>Value {fmtPlain(natural, r.line.cashCurrency)} · </>}
+                {natural !== null && (isZero(r.line.amount)
+                  ? <>Cost adjustment {fmtPlain(r.line.cashValue, r.line.cashCurrency)} · </>
+                  : <>Value {fmtPlain(natural, r.line.cashCurrency)} · </>)}
                 Cost {fmtPlain(round(r.runningCost, places.moneyPlaces), tradingCurrency)} · Worth {fmtPlain(round(r.runningValue, places.moneyPlaces), tradingCurrency)}
                 {r.others.length > 0 ? ` · ${r.others.map((a) => displayAccountName(a)).join(", ")}` : " · unmatched"}
               </div>

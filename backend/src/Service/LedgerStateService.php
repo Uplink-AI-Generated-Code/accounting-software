@@ -434,6 +434,11 @@ class LedgerStateService
                 // this only guards against 20-dp division dust.
                 $state['cost'] = '0';
             }
+        } elseif (Decimal::sign($state['units']) > 0) {
+            // A cost adjustment (zero units, e.g. an accumulation fund's
+            // reinvested income): only the cost moves. Ignored once nothing
+            // is held.
+            $state['cost'] = Decimal::add($state['cost'], $l->getCashValue() ?? '0');
         }
     }
 

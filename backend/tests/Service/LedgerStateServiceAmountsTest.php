@@ -80,6 +80,28 @@ class LedgerStateServiceAmountsTest extends KernelTestCase
         self::assertSame('80', $s['portfolioValue']);
     }
 
+    public function testZeroUnitLineAdjustsOnlyTheCostBasis(): void
+    {
+        $this->state->upsertAccount('wrap', ['name' => 'W', 'type' => 'investment-parent']);
+        $this->state->upsertAccount('inv', ['name' => 'S', 'type' => 'investment', 'symbolTicker' => 'TST', 'symbolCurrency' => 'GBP', 'parentId' => 'wrap']);
+        $this->state->applyLedgerOperations([
+            $this->line('inv', '4', '2026-05-01', ['cashValue' => '100', 'cashCurrency' => 'GBP']),
+            $this->line('inv', '0', '2026-05-02', ['cashValue' => '0.6', 'cashCurrency' => 'GBP']),
+            $this->line('inv', '0', '2026-05-03', ['cashValue' => '-0.1', 'cashCurrency' => 'GBP']),
+        ]);
+
+        $s = $this->stats('inv');
+        self::assertSame('100.5', $s['costBasis']);
+        self::assertSame('100', $s['portfolioValue']);
+
+        // Once everything is sold, a later adjustment leaves no cost behind.
+        $this->state->applyLedgerOperations([
+            $this->line('inv', '-4', '2026-06-01', ['cashValue' => '-110', 'cashCurrency' => 'GBP']),
+            $this->line('inv', '0', '2026-06-02', ['cashValue' => '0.6', 'cashCurrency' => 'GBP']),
+        ]);
+        self::assertSame('0', $this->stats('inv')['costBasis']);
+    }
+
     public function testRejectsNumericJsonAmounts(): void
     {
         $this->state->upsertAccount('cash', ['name' => 'Cash', 'type' => 'asset', 'currency' => 'GBP']);

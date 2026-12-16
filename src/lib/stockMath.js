@@ -23,6 +23,10 @@ export function applyCostBasisLine(state, l) {
     state.units = sub(state.units, sold);
     // Fully sold: exactly 0 by construction; guards against 20-dp division dust.
     if (isZero(state.units)) state.cost = "0";
+  } else if (sign(state.units) > 0) {
+    // A cost adjustment (zero units, e.g. an accumulation fund's reinvested
+    // income): only the cost moves. Ignored once nothing is held.
+    state.cost = add(state.cost, l.cashValue ?? "0");
   }
 }
 
