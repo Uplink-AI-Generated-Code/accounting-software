@@ -14,7 +14,8 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
   const wrappers = accounts.filter((a) => a.type === "investment-parent");
 
   const [name, setName] = useState(initial.name || "");
-  const [type, setType] = useState(initial.typePreset || initial.type || "asset");
+  const [type, setType] = useState(initial.typePreset || initial.type || "");
+  // No default type: a wrong one (an expense saved as an asset) is easy to miss.
   const [currency, setCurrency] = useState(initial.currency || "GBP");
   const [symbol, setSymbol] = useState(initial.symbolTicker && initial.symbolCurrency ? symbolKey(initial.symbolTicker, initial.symbolCurrency) : "");
   // There's no UI to edit this for an investment account (see "Stock
@@ -134,6 +135,10 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
 
   function submit() {
     if (saving) return;
+    if (!type) {
+      setAttemptedSubmit(true);
+      return;
+    }
     // Name is optional — see displayAccountName() in lib/format.js for
     // the Subtype/Counterparty-based fallback shown when it's blank.
     if (type === "investment" && !symbol.trim()) return;
@@ -208,8 +213,10 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
       <div className="flex flex-col gap-3" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addingSymbol ? submitNewSymbol() : submit(); } }}>
         <Field label="Type">
           <select autoFocus={!initial.typePreset} value={type} onChange={(e) => { setType(e.target.value); setIsaChoice(""); setAttemptedSubmit(false); }} style={inputStyle} disabled={!!initial.typePreset}>
+            {!type && <option value="">Select a type…</option>}
             {TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
           </select>
+          {!type && attemptedSubmit && <p style={{ fontSize: 12, color: C.debit, marginTop: 4 }}>Choose a type for this account.</p>}
         </Field>
         {isWrapper && (
           <label className="flex items-center gap-2" style={{ fontSize: 13, color: C.inkSoft }}>
