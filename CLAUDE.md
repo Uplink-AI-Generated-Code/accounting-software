@@ -450,6 +450,11 @@ below) and no linter, but otherwise no test suite.
     database's tax year. `?exclude=id,id` leaves accounts out (the page's
     "which accounts count" list, remembered per browser in `localStorage`
     under `ledger-networth-excluded`, not stored in the ledger).
+    `?instantTransfers=1` dates both sides of a transfer between own, counted
+    asset/liability accounts on the earliest date on the transaction (a
+    weekend in transit otherwise shows as a dip); any transaction touching
+    another kind of account, or an excluded one, keeps each line's date.
+    Remembered as `ledger-networth-instant-transfers`.
   - `GET /api/isa-allowance?taxYearStart=YYYY` (`IsaAllowanceController` /
     `IsaAllowanceService::computeUsage()`) — see "ISA allowance engine"
     below.

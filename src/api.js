@@ -67,8 +67,12 @@ export function getAccountLedger(id) {
   return request(`/api/accounts/${encodeURIComponent(id)}/ledger`);
 }
 
-export function getNetWorth(excludedIds = []) {
-  return request(excludedIds.length ? `/api/net-worth?exclude=${excludedIds.map(encodeURIComponent).join(",")}` : "/api/net-worth");
+export function getNetWorth({ excluded = [], instantTransfers = false } = {}) {
+  const params = new URLSearchParams();
+  if (excluded.length) params.set("exclude", excluded.join(","));
+  if (instantTransfers) params.set("instantTransfers", "1");
+  const query = params.toString();
+  return request(query ? `/api/net-worth?${query}` : "/api/net-worth");
 }
 
 export function getSettings() {

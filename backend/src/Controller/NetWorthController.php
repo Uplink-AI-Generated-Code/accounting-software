@@ -19,6 +19,9 @@ class NetWorthController
         // `exclude`: comma-separated account ids to leave out.
         $excluded = array_values(array_filter(explode(',', (string) $request->query->get('exclude', ''))));
 
-        return new JsonResponse($this->state->netWorthSeries($excluded));
+        // `instantTransfers=1`: a transfer between own accounts moves on the date it leaves.
+        $instant = '1' === $request->query->get('instantTransfers');
+
+        return new JsonResponse($this->state->netWorthSeries($excluded, $instant));
     }
 }

@@ -27,6 +27,7 @@ function byActivity(entries) {
 }
 
 const EXCLUDED_KEY = "ledger-networth-excluded";
+const INSTANT_KEY = "ledger-networth-instant-transfers";
 const GROUPS = [
   { type: "asset", label: "Assets" },
   { type: "investment", label: "Investments" },
@@ -109,6 +110,13 @@ function AccountFilter({ accounts, excluded, onChange }) {
 
 export function NetWorthView({ accounts, activeTaxYearStart }) {
   const [excluded, setExcludedState] = useState(loadExcluded);
+  const [instantTransfers, setInstantTransfersState] = useState(() => {
+    try { return localStorage.getItem(INSTANT_KEY) === "1"; } catch (e) { return false; }
+  });
+  function setInstantTransfers(on) {
+    setInstantTransfersState(on);
+    try { localStorage.setItem(INSTANT_KEY, on ? "1" : "0"); } catch (e) { /* just not remembered */ }
+  }
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   const [interval, setIntervalKey] = useState("taxyear");
@@ -130,10 +138,10 @@ export function NetWorthView({ accounts, activeTaxYearStart }) {
 
   useEffect(() => {
     let current = true;
-    api.getNetWorth(effective).then((entries) => { if (current) { setData(byActivity(entries)); setFailed(false); } }).catch(() => { if (current) setFailed(true); });
+    api.getNetWorth({ excluded: effective, instantTransfers }).then((entries) => { if (current) { setData(byActivity(entries)); setFailed(false); } }).catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveKey]);
+  }, [effectiveKey, instantTransfers]);
 
   // As on the account charts: "Custom" starts from the tax year's own bounds.
   function selectInterval(key) {
@@ -152,6 +160,10 @@ export function NetWorthView({ accounts, activeTaxYearStart }) {
       <p style={{ fontSize: 13, color: C.inkFaint, marginBottom: 16, maxWidth: 640 }}>
         Assets less liabilities{effective.length > 0 ? `, leaving out ${effective.length} account${effective.length === 1 ? "" : "s"} you've chosen` : ""}. Investments count towards assets at the price of your own most recent trade, not a live market value. Currencies are shown separately, never converted.
       </p>
+      <label className="flex items-center gap-1.5" style={{ fontSize: 12.5, color: C.inkSoft, marginBottom: 12, cursor: "pointer" }} title="A transfer between two of your own cash or credit accounts is often dated a few days apart — money leaving one account on Friday and arriving in the other on Monday. This moves both sides to the day it left, so the weekend doesn't show as a dip.">
+        <input type="checkbox" checked={instantTransfers} onChange={(e) => setInstantTransfers(e.target.checked)} />
+        Treat transfers between my own accounts as instant
+      </label>
       {countable.length > 0 && <AccountFilter accounts={countable} excluded={effective} onChange={setExcluded} />}
       {failed && <p style={{ fontSize: 13, color: C.debit }}>Couldn't load the net worth figures.</p>}
       {!failed && data === null && <p style={{ fontSize: 13, color: C.inkFaint }}>Loading…</p>}

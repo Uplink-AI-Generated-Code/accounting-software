@@ -111,13 +111,17 @@ class LedgerStateService
      * rounded as GET /api/accounts rounds it, so the last point agrees with
      * the account list. Accounts named in `$excludedIds` are left out
      * entirely (to see liquidity without a home, a car or a mortgage).
+     * With `$instantTransfers`, a transfer between two of your own counted
+     * cash/liability accounts moves on the date it leaves, not on the later
+     * date the other side lands (see instantTransferDates()).
      *
      * @param string[] $excludedIds
      *
      * @return array<int, array<string, mixed>>
      */
-    public function netWorthSeries(array $excludedIds = []): array
+    public function netWorthSeries(array $excludedIds = [], bool $instantTransfers = false): array
     {
+        $instantDates = $instantTransfers ? $this->instantTransferDates($excludedIds) : [];
         $series = [];
         foreach ($this->em->getRepository(Account::class)->findAll() as $a) {
             if (\in_array($a->getId(), $excludedIds, true)) {
@@ -134,7 +138,7 @@ class LedgerStateService
             }
 
             $series[$currency] ??= array_fill_keys(['assets', 'liabilities', 'investments'], ['opening' => '0', 'changes' => []]);
-            [$opening, $changes] = 'investments' === $bucket ? $this->portfolioValueChanges($a) : $this->balanceChanges($a);
+            [$opening, $changes] = 'investments' === $bucket ? $this->portfolioValueChanges($a) : $this->balanceChanges($a, $instantDates);
 
             $target = &$series[$currency][$bucket];
             $target['opening'] = Decimal::add($target['opening'], $opening);
@@ -162,10 +166,48 @@ class LedgerStateService
         return $result;
     }
 
-    /** @return array{0: string, 1: list<array{0: string, 1: string}>} opening balance, then [date, delta] pairs */
-    private function balanceChanges(Account $a): array
+    /**
+     * For each line of a transfer between the user's own accounts, the date
+     * the money left: the earliest date on the transaction. A transfer is a
+     * linked transaction whose every line is on an asset or liability account
+     * that isn't excluded — so a purchase, a payment from income, a trade, or
+     * a transfer to an excluded account (the other side doesn't count, so
+     * nothing is "in transit") keeps each line's own date.
+     *
+     * @param string[] $excludedIds
+     *
+     * @return array<int, string> line id => date, only for lines that move
+     */
+    private function instantTransferDates(array $excludedIds): array
     {
-        $changes = array_map(static fn (Line $l) => [$l->getDate(), $l->getAmount()], $this->orderedLinesFor($a));
+        $dates = [];
+        foreach ($this->em->getRepository(Transaction::class)->findAll() as $t) {
+            $lines = $t->getLines()->toArray();
+            $own = array_reduce($lines, fn (bool $ok, Line $l) => $ok
+                && \in_array($l->getAccount()->getType(), ['asset', 'liability'], true)
+                && !\in_array($l->getAccount()->getId(), $excludedIds, true), true);
+            if (!$own) {
+                continue;
+            }
+            $first = min(array_map(static fn (Line $l) => $l->getDate(), $lines));
+            foreach ($lines as $l) {
+                if ($l->getDate() !== $first) {
+                    $dates[$l->getId()] = $first;
+                }
+            }
+        }
+
+        return $dates;
+    }
+
+    /**
+     * @param array<int, string> $instantDates
+     *
+     * @return array{0: string, 1: list<array{0: string, 1: string}>} opening balance, then [date, delta] pairs
+     */
+    private function balanceChanges(Account $a, array $instantDates = []): array
+    {
+        $changes = array_map(static fn (Line $l) => [$instantDates[$l->getId()] ?? $l->getDate(), $l->getAmount()], $this->orderedLinesFor($a));
 
         return [$a->getOpeningBalance() ?? '0', $changes];
     }

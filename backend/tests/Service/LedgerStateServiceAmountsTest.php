@@ -205,4 +205,36 @@ class LedgerStateServiceAmountsTest extends KernelTestCase
         self::assertSame('0', $series[0]['liabilities']['opening']);
         self::assertSame([], $this->state->netWorthSeries(['cash', 'home', 'mortgage']));
     }
+
+    public function testInstantTransfersMoveBetweenOwnAccountsOnTheDateTheyLeave(): void
+    {
+        $this->state->upsertAccount('chase', ['name' => 'Chase', 'type' => 'asset', 'currency' => 'GBP']);
+        $this->state->upsertAccount('isa', ['name' => 'ISA', 'type' => 'asset', 'currency' => 'GBP']);
+        $this->state->upsertAccount('shop', ['name' => 'Shop', 'type' => 'expense', 'currency' => 'GBP']);
+        $this->state->upsertAccount('home', ['name' => 'Home', 'type' => 'asset', 'currency' => 'GBP']);
+        $this->state->applyLedgerOperations([
+            // own transfer, three days in transit
+            $this->line('chase', '-100', '2026-05-01', ['tempId' => 'a']),
+            $this->line('isa', '100', '2026-05-04', ['tempId' => 'b']),
+            ['op' => 'linkLines', 'lineIds' => ['a', 'b']],
+            // a purchase: different dates, but the other side isn't an own account
+            $this->line('chase', '-30', '2026-05-02', ['tempId' => 'c']),
+            $this->line('shop', '30', '2026-05-06', ['tempId' => 'd']),
+            ['op' => 'linkLines', 'lineIds' => ['c', 'd']],
+            // a transfer to an account that's left out: its other side isn't counted
+            $this->line('chase', '-50', '2026-05-03', ['tempId' => 'e']),
+            $this->line('home', '50', '2026-05-09', ['tempId' => 'f']),
+            ['op' => 'linkLines', 'lineIds' => ['e', 'f']],
+        ]);
+
+        $changes = fn (array $series) => $series[0]['assets']['changes'];
+        self::assertSame(
+            [['date' => '2026-05-01', 'amount' => '0'], ['date' => '2026-05-02', 'amount' => '-30'], ['date' => '2026-05-03', 'amount' => '-50']],
+            $changes($this->state->netWorthSeries(['home'], true)),
+        );
+        self::assertSame(
+            [['date' => '2026-05-01', 'amount' => '-100'], ['date' => '2026-05-02', 'amount' => '-30'], ['date' => '2026-05-03', 'amount' => '-50'], ['date' => '2026-05-04', 'amount' => '100']],
+            $changes($this->state->netWorthSeries(['home'], false)),
+        );
+    }
 }
