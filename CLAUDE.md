@@ -441,6 +441,15 @@ below) and no linter, but otherwise no test suite.
     line matching itself. Called debounced (`useMatchCandidates.js`, and
     the per-split-leg search inside `otherLines.jsx`) as the user types an
     amount into an unmatched leg, not on every keystroke synchronously.
+  - `GET /api/net-worth` (`NetWorthController` /
+    `LedgerStateService::netWorthSeries()`) — assets, liabilities and
+    investments per currency, never converted, each as an opening level plus
+    one net change per date; `NetWorthView.jsx` and `lib/netWorth.js` turn
+    them into the daily chart. Investments are at portfolio value, so the
+    last point agrees with the account list. It covers only the active
+    database's tax year. `?exclude=id,id` leaves accounts out (the page's
+    "which accounts count" list, remembered per browser in `localStorage`
+    under `ledger-networth-excluded`, not stored in the ledger).
   - `GET /api/isa-allowance?taxYearStart=YYYY` (`IsaAllowanceController` /
     `IsaAllowanceService::computeUsage()`) — see "ISA allowance engine"
     below.

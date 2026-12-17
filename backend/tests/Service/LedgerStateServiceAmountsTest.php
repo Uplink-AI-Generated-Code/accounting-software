@@ -169,4 +169,40 @@ class LedgerStateServiceAmountsTest extends KernelTestCase
         // value: units 2.12345 × (123.4567 / 0.12345) = 2123.56524597…; → 4 dp
         self::assertSame('2123.5652', $s['portfolioValue']);
     }
+
+    public function testNetWorthSeriesGroupsByCurrencyAndValuesInvestmentsAtLastTrade(): void
+    {
+        $this->state->upsertAccount('cash', ['name' => 'Cash', 'type' => 'asset', 'currency' => 'GBP', 'openingBalance' => '500']);
+        $this->state->upsertAccount('card', ['name' => 'Card', 'type' => 'liability', 'currency' => 'GBP']);
+        $this->state->upsertAccount('food', ['name' => 'Food', 'type' => 'expense', 'currency' => 'GBP']);
+        $this->state->upsertAccount('wrap', ['name' => 'W', 'type' => 'investment-parent']);
+        $this->state->upsertAccount('inv', ['name' => 'S', 'type' => 'investment', 'symbolTicker' => 'TST', 'symbolCurrency' => 'GBP', 'parentId' => 'wrap']);
+        $this->state->applyLedgerOperations([
+            $this->line('cash', '-100', '2026-05-01'),
+            $this->line('card', '-20', '2026-05-01'),
+            $this->line('food', '20', '2026-05-01'),
+            $this->line('inv', '10', '2026-05-01', ['cashValue' => '100', 'cashCurrency' => 'GBP']),
+            $this->line('inv', '-5', '2026-06-01', ['cashValue' => '-60', 'cashCurrency' => 'GBP']),
+        ]);
+
+        self::assertSame([[
+            'currency' => 'GBP',
+            'assets' => ['opening' => '500', 'changes' => [['date' => '2026-05-01', 'amount' => '-100']]],
+            'liabilities' => ['opening' => '0', 'changes' => [['date' => '2026-05-01', 'amount' => '-20']]],
+            'investments' => ['opening' => '0', 'changes' => [['date' => '2026-05-01', 'amount' => '100'], ['date' => '2026-06-01', 'amount' => '-40']]],
+        ]], $this->state->netWorthSeries());
+    }
+
+    public function testNetWorthSeriesLeavesOutExcludedAccounts(): void
+    {
+        $this->state->upsertAccount('cash', ['name' => 'Cash', 'type' => 'asset', 'currency' => 'GBP', 'openingBalance' => '500']);
+        $this->state->upsertAccount('home', ['name' => 'Home', 'type' => 'asset', 'currency' => 'GBP', 'openingBalance' => '200000']);
+        $this->state->upsertAccount('mortgage', ['name' => 'Mortgage', 'type' => 'liability', 'currency' => 'GBP', 'openingBalance' => '-150000']);
+
+        $series = $this->state->netWorthSeries(['home', 'mortgage']);
+
+        self::assertSame('500', $series[0]['assets']['opening']);
+        self::assertSame('0', $series[0]['liabilities']['opening']);
+        self::assertSame([], $this->state->netWorthSeries(['cash', 'home', 'mortgage']));
+    }
 }

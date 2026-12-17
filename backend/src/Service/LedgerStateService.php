@@ -104,6 +104,117 @@ class LedgerStateService
     }
 
     /**
+     * Assets, liabilities and investments over time, per currency (never
+     * converted). Each series is its level before any line (`opening`) plus
+     * the net change on each date that has one. An investment account counts
+     * at its portfolio value ("mark to last trade", not a market price),
+     * rounded as GET /api/accounts rounds it, so the last point agrees with
+     * the account list. Accounts named in `$excludedIds` are left out
+     * entirely (to see liquidity without a home, a car or a mortgage).
+     *
+     * @param string[] $excludedIds
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function netWorthSeries(array $excludedIds = []): array
+    {
+        $series = [];
+        foreach ($this->em->getRepository(Account::class)->findAll() as $a) {
+            if (\in_array($a->getId(), $excludedIds, true)) {
+                continue;
+            }
+            [$bucket, $currency] = match ($a->getType()) {
+                'asset' => ['assets', $a->getCurrency()?->getCode()],
+                'liability' => ['liabilities', $a->getCurrency()?->getCode()],
+                'investment' => ['investments', $a->getSymbol()?->getTradingCurrency()->getCode()],
+                default => [null, null],
+            };
+            if (null === $bucket || null === $currency) {
+                continue;
+            }
+
+            $series[$currency] ??= array_fill_keys(['assets', 'liabilities', 'investments'], ['opening' => '0', 'changes' => []]);
+            [$opening, $changes] = 'investments' === $bucket ? $this->portfolioValueChanges($a) : $this->balanceChanges($a);
+
+            $target = &$series[$currency][$bucket];
+            $target['opening'] = Decimal::add($target['opening'], $opening);
+            foreach ($changes as [$date, $delta]) {
+                $target['changes'][$date] = Decimal::add($target['changes'][$date] ?? '0', $delta);
+            }
+            unset($target);
+        }
+        ksort($series);
+
+        $result = [];
+        foreach ($series as $currency => $buckets) {
+            foreach ($buckets as &$bucket) {
+                ksort($bucket['changes']);
+                $bucket['changes'] = array_map(
+                    static fn (string $date, string $amount) => ['date' => $date, 'amount' => $amount],
+                    array_keys($bucket['changes']),
+                    array_values($bucket['changes']),
+                );
+            }
+            unset($bucket);
+            $result[] = ['currency' => $currency, ...$buckets];
+        }
+
+        return $result;
+    }
+
+    /** @return array{0: string, 1: list<array{0: string, 1: string}>} opening balance, then [date, delta] pairs */
+    private function balanceChanges(Account $a): array
+    {
+        $changes = array_map(static fn (Line $l) => [$l->getDate(), $l->getAmount()], $this->orderedLinesFor($a));
+
+        return [$a->getOpeningBalance() ?? '0', $changes];
+    }
+
+    /** @return array{0: string, 1: list<array{0: string, 1: string}>} opening value, then [date, delta] pairs */
+    private function portfolioValueChanges(Account $a): array
+    {
+        $openingUnits = $a->getOpeningBalance() ?? '0';
+        $openingCost = $a->getOpeningBalanceCashValue() ?? '0';
+        $state = ['units' => $openingUnits, 'lastCashValue' => $openingCost, 'lastUnits' => $openingUnits];
+        $lines = $this->orderedLinesFor($a);
+        $places = $this->stockPlacesFor($a, $lines)['money'];
+
+        $opening = $previous = Decimal::round($this->portfolioValueOf($state), $places);
+        $changes = [];
+        foreach ($lines as $line) {
+            $this->applyPortfolioValueLine($state, $line);
+            $value = Decimal::round($this->portfolioValueOf($state), $places);
+            $changes[] = [$line->getDate(), Decimal::sub($value, $previous)];
+            $previous = $value;
+        }
+
+        return [$opening, $changes];
+    }
+
+    /** @param array{units: string, lastCashValue: string, lastUnits: string} $state */
+    private function portfolioValueOf(array $state): string
+    {
+        return Decimal::isZero($state['lastUnits'])
+            ? '0'
+            : Decimal::divide(Decimal::mul($state['units'], $state['lastCashValue']), $state['lastUnits']);
+    }
+
+    /**
+     * @param Line[] $lines
+     *
+     * @return array{money: int, units: int, price: int}
+     */
+    private function stockPlacesFor(Account $a, array $lines): array
+    {
+        return StockPrecision::places(
+            $a->getSymbol()?->getTradingCurrency()->getScale() ?? 2,
+            $a->getOpeningBalance(),
+            $a->getOpeningBalanceCashValue(),
+            array_map(static fn (Line $l) => ['amount' => $l->getAmount(), 'cashValue' => $l->getCashValue()], $lines),
+        );
+    }
+
+    /**
      * Every record touching one account: a standalone line the account
      * itself owns, or a full linked transaction (complete with *all* of
      * its lines, not just this account's own) for anything the account is
@@ -380,18 +491,11 @@ class LedgerStateService
             $this->applyPortfolioValueLine($valueState, $line);
         }
 
-        $value = Decimal::isZero($valueState['lastUnits'])
-            ? '0'
-            : Decimal::divide(Decimal::mul($valueState['units'], $valueState['lastCashValue']), $valueState['lastUnits']);
+        $value = $this->portfolioValueOf($valueState);
         // Adaptive output precision (phase 3): as many decimals as this
         // account's own cash inputs used, never fewer than the trading
         // currency's scale — see App\Money\StockPrecision.
-        $places = StockPrecision::places(
-            $a->getSymbol()?->getTradingCurrency()->getScale() ?? 2,
-            $a->getOpeningBalance(),
-            $a->getOpeningBalanceCashValue(),
-            array_map(static fn (Line $l) => ['amount' => $l->getAmount(), 'cashValue' => $l->getCashValue()], $lines),
-        );
+        $places = $this->stockPlacesFor($a, $lines);
 
         return ['cost' => Decimal::round($costState['cost'], $places['money']), 'value' => Decimal::round($value, $places['money'])];
     }

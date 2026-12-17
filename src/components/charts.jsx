@@ -33,7 +33,7 @@ function selectIntervalWithCustomSeed(key, activeTaxYearStart, customStart, cust
    doing their books actually cares about most of the time; "Custom"
    opens a plain from/to date pair for anything else.
 --------------------------------------------------------- */
-function IntervalControls({ interval, setInterval: setIntervalValue, compareYoY, setCompareYoY, customStart, setCustomStart, customEnd, setCustomEnd }) {
+export function IntervalControls({ interval, setInterval: setIntervalValue, compareYoY, setCompareYoY, customStart, setCustomStart, customEnd, setCustomEnd }) {
   return (
     <div className="flex items-center gap-3 flex-wrap">
       <div className="flex rounded overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
@@ -53,10 +53,12 @@ function IntervalControls({ interval, setInterval: setIntervalValue, compareYoY,
           <input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} style={{ ...miniInput, width: 130, padding: "5px 6px" }} />
         </div>
       )}
-      <label className="flex items-center gap-1.5" style={{ fontSize: 12.5, color: C.inkSoft }}>
-        <input type="checkbox" checked={compareYoY} onChange={(e) => setCompareYoY(e.target.checked)} />
-        Compare to last year
-      </label>
+      {setCompareYoY && (
+        <label className="flex items-center gap-1.5" style={{ fontSize: 12.5, color: C.inkSoft }}>
+          <input type="checkbox" checked={compareYoY} onChange={(e) => setCompareYoY(e.target.checked)} />
+          Compare to last year
+        </label>
+      )}
     </div>
   );
 }

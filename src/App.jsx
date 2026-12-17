@@ -14,6 +14,7 @@ import { Overview } from "./components/Overview";
 import { TagsView } from "./components/TagsView";
 import { IsaParentView } from "./components/IsaParentView";
 import { AllowanceView } from "./components/AllowanceView";
+import { NetWorthView } from "./components/NetWorthView";
 import { AccountLedger } from "./components/AccountLedger";
 import { StockLedger } from "./components/StockLedger";
 import { AccountFormModal } from "./components/AccountFormModal";
@@ -65,6 +66,7 @@ export default function App() {
   const [sidebarImbalancedOnly, setSidebarImbalancedOnly] = useState(false);
   const [showAllowance, setShowAllowance] = useState(false);
   const [showTags, setShowTags] = useState(false);
+  const [showNetWorth, setShowNetWorth] = useState(false);
   const [showReferenceData, setShowReferenceData] = useState(false);
   const [accountForm, setAccountForm] = useState(null);
   // The new-account form opened from an account picker, over whatever the
@@ -131,6 +133,7 @@ export default function App() {
     setSelectedIdRaw(id);
     setShowAllowance(false);
     setShowTags(false);
+    setShowNetWorth(false);
     setHashForAccount(id);
     try {
       if (id) localStorage.setItem("ledger-selected-account", id);
@@ -140,16 +143,19 @@ export default function App() {
     }
   }
   function setSelectedId(id) {
-    attemptNavigation(() => { setShowAllowance(false); setShowTags(false); setShowReferenceData(false); selectAccount(id); });
+    attemptNavigation(() => { setShowAllowance(false); setShowTags(false); setShowReferenceData(false); setShowNetWorth(false); selectAccount(id); });
+  }
+  function goToNetWorth() {
+    attemptNavigation(() => { setSelectedIdRaw(null); setShowAllowance(false); setShowTags(false); setShowReferenceData(false); setShowNetWorth(true); });
   }
   function goToAllowance() {
-    attemptNavigation(() => { setSelectedIdRaw(null); setShowAllowance(true); setShowTags(false); setShowReferenceData(false); });
+    attemptNavigation(() => { setSelectedIdRaw(null); setShowAllowance(true); setShowTags(false); setShowReferenceData(false); setShowNetWorth(false); });
   }
   function goToTags() {
-    attemptNavigation(() => { setSelectedIdRaw(null); setShowAllowance(false); setShowTags(true); setShowReferenceData(false); });
+    attemptNavigation(() => { setSelectedIdRaw(null); setShowAllowance(false); setShowTags(true); setShowReferenceData(false); setShowNetWorth(false); });
   }
   function goToReferenceData() {
-    attemptNavigation(() => { setSelectedIdRaw(null); setShowAllowance(false); setShowTags(false); setShowReferenceData(true); });
+    attemptNavigation(() => { setSelectedIdRaw(null); setShowAllowance(false); setShowTags(false); setShowReferenceData(true); setShowNetWorth(false); });
   }
 
   async function refreshAccounts() {
@@ -236,6 +242,7 @@ export default function App() {
     function onPopState() {
       const hashId = accountIdFromHash();
       setShowAllowance(false);
+      setShowNetWorth(false);
       setSelectedIdRaw(hashId && accounts.some((a) => a.id === hashId) ? hashId : null);
     }
     window.addEventListener("popstate", onPopState);
@@ -451,8 +458,15 @@ export default function App() {
 
       <div className="flex" style={{ flex: 1, minHeight: 0 }}>
         <aside className="shrink-0" style={{ width: 260, borderRight: `1px solid ${C.line}`, padding: "18px 12px", overflowY: "auto" }}>
-          <button onClick={() => setSelectedId(null)} className="w-full text-left px-2 py-1.5 rounded mb-1" style={{ background: selectedId === null && !showAllowance && !showTags && !showReferenceData ? C.paperDim : "transparent", fontSize: 13, fontWeight: 600, color: C.inkSoft }}>
+          <button onClick={() => setSelectedId(null)} className="w-full text-left px-2 py-1.5 rounded mb-1" style={{ background: selectedId === null && !showAllowance && !showTags && !showReferenceData && !showNetWorth ? C.paperDim : "transparent", fontSize: 13, fontWeight: 600, color: C.inkSoft }}>
             Overview
+          </button>
+          <button
+            onClick={goToNetWorth}
+            className="w-full text-left px-2 py-1.5 rounded mb-1"
+            style={{ background: showNetWorth ? C.paperDim : "transparent", fontSize: 13, fontWeight: 600, color: C.inkSoft }}
+          >
+            Net Worth
           </button>
           <button
             onClick={goToAllowance}
@@ -542,6 +556,8 @@ export default function App() {
         <main className="flex-1 p-6" style={{ overflowY: "auto" }}>
           {showReferenceData ? (
             <ReferenceDataView currencies={currencies} symbols={symbols} onRefresh={refreshReferenceData} />
+          ) : showNetWorth ? (
+            <NetWorthView accounts={accounts} activeTaxYearStart={activeTaxYearStart} />
           ) : showTags ? (
             <TagsView knownTags={knownTags} onSelect={setSelectedId} />
           ) : showAllowance ? (

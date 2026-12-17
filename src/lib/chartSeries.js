@@ -48,17 +48,19 @@ export function buildDailySeries(opening, sortedLines, startISO, endISO) {
     idx++;
   }
   const points = [];
-  let cursor = new Date(startISO + "T00:00:00");
-  const end = new Date(endISO + "T00:00:00");
+  // Stepped in UTC: stepping local midnights repeats one day and skips another
+  // at each clock change, and a skipped day's lines would stall the walk.
+  let cursor = new Date(startISO + "T00:00:00Z");
+  const end = new Date(endISO + "T00:00:00Z");
   let safety = 0;
   while (cursor <= end && safety < 3660) {
     const iso = cursor.toISOString().slice(0, 10);
-    while (idx < sortedLines.length && sortedLines[idx].date === iso) {
+    while (idx < sortedLines.length && sortedLines[idx].date <= iso) {
       value = add(value, sortedLines[idx].amount ?? "0");
       idx++;
     }
     points.push({ date: iso, value });
-    cursor.setDate(cursor.getDate() + 1);
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
     safety++;
   }
   return points;
