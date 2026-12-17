@@ -183,6 +183,9 @@ class LedgerStateService
         $dates = [];
         foreach ($this->em->getRepository(Transaction::class)->findAll() as $t) {
             $lines = $t->getLines()->toArray();
+            if ([] === $lines) {
+                continue; // an emptied transaction has nothing to date
+            }
             $own = array_reduce($lines, fn (bool $ok, Line $l) => $ok
                 && \in_array($l->getAccount()->getType(), ['asset', 'liability'], true)
                 && !\in_array($l->getAccount()->getId(), $excludedIds, true), true);

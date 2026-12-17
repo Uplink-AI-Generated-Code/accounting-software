@@ -237,4 +237,12 @@ class LedgerStateServiceAmountsTest extends KernelTestCase
             $changes($this->state->netWorthSeries(['home'], false)),
         );
     }
+
+    public function testInstantTransfersCopeWithATransactionThatHasNoLines(): void
+    {
+        $this->state->upsertAccount('cash', ['name' => 'Cash', 'type' => 'asset', 'currency' => 'GBP', 'openingBalance' => '5']);
+        $this->em->getConnection()->executeStatement("INSERT INTO transactions (id) VALUES ('empty')");
+
+        self::assertSame('5', $this->state->netWorthSeries([], true)[0]['assets']['opening']);
+    }
 }
