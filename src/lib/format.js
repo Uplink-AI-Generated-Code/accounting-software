@@ -70,18 +70,17 @@ export function fmtPlain(amount, currency) {
   const v = amount ?? "0";
   return new Intl.NumberFormat("en-GB", fractionOptions(v, scaleForCurrency(currency))).format(v);
 }
-// An account's `name` can be blank (see CLAUDE.md's "Account model") — a
-// credit card or an income/expense account often has nothing to add
-// beyond its own Subtype/Counterparty. Falls back to those, joined; if
-// even those are both missing, falls back to the account's Type label
-// rather than showing nothing. Computed for display only, never stored —
-// doesn't resolve an ISA subaccount's *inherited* counterparty (see
-// lib/grouping.js's counterpartyOf()), since a blank-named subaccount is
-// an edge case the original motivating problem (Income/Expense, credit
-// cards) doesn't actually hit.
+// The display name is always computed, never stored, and never just the
+// account's `name`: it joins the Type label, currency, Subtype,
+// Counterparty and `name` (in that order, skipping any that are blank)
+// with " · ", so accounts are distinguishable at a glance even when
+// `name` is set (it can also be blank — a credit card or an
+// income/expense account often has nothing to add beyond the rest). If
+// every part is missing, falls back to the Type label, then "Account".
+// Doesn't resolve an ISA subaccount's *inherited* counterparty (see
+// lib/grouping.js's counterpartyOf()).
 export function displayAccountName(account) {
-  if (account.name && account.name.trim()) return account.name;
-  const parts = [account.subtype, account.counterparty].filter(Boolean);
+  const parts = [TYPES.find((t) => t.key === account.type)?.label, account.currency, account.subtype, account.counterparty, account.name].filter(Boolean);
   if (parts.length) return parts.join(" · ");
   return TYPES.find((t) => t.key === account.type)?.label || "Account";
 }

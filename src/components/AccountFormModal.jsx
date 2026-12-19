@@ -140,7 +140,7 @@ export function AccountFormModal({ initial, accounts, currencies, symbols, count
       return;
     }
     // Name is optional — see displayAccountName() in lib/format.js for
-    // the Subtype/Counterparty-based fallback shown when it's blank.
+    // how the display name is composed (Name is just one part of it).
     if (type === "investment" && !symbol.trim()) return;
     if (type === "investment" && !isSubaccount) {
       setAttemptedSubmit(true);

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { fmt, fmtPlain, fmtUnits, fmtParts, maxPlaces, fracWidth, setCurrencyScales, setSymbolScales } from "./format";
+import { fmt, fmtPlain, fmtUnits, fmtParts, maxPlaces, fracWidth, setCurrencyScales, setSymbolScales, displayAccountName } from "./format";
 
 beforeAll(() => {
   setCurrencyScales([{ code: "GBP", scale: 2 }, { code: "JPY", scale: 0 }, { code: "XBT", scale: 0 }, { code: "USDT", scale: 2 }]);
@@ -45,5 +45,19 @@ describe("alignment helpers", () => {
     expect(fracWidth([{ value: "0.5", code: "XBT" }, { value: "0.00012345", code: "XBT" }])).toBe(8);
     expect(fracWidth([{ value: null, code: "GBP" }])).toBe(0);
     expect(fracWidth([{ value: "3", code: "TEST:GBP", kind: "units" }])).toBe(0);
+  });
+});
+
+describe("displayAccountName: always computed, even with a name", () => {
+  it("joins type, currency, subtype, counterparty and name", () => {
+    expect(displayAccountName({ type: "liability", currency: "GBP", subtype: "Credit Card", counterparty: "Barclays", name: "Platinum" }))
+      .toBe("Liabilities · GBP · Credit Card · Barclays · Platinum");
+  });
+  it("skips blank parts", () => {
+    expect(displayAccountName({ type: "asset", currency: "GBP", name: "" })).toBe("Assets · GBP");
+    expect(displayAccountName({ type: "asset", currency: "GBP", name: "Current" })).toBe("Assets · GBP · Current");
+  });
+  it("falls back to the generic label when nothing is known", () => {
+    expect(displayAccountName({})).toBe("Account");
   });
 });

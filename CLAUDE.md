@@ -37,7 +37,9 @@ because they're small or tightly coupled:
 - `src/lib/` — pure logic, no JSX, no fetching: `theme.js` (colors/tokens,
   `TYPES`, `ISA_KINDS`, `GROUP_DIMENSIONS` — no `CURRENCIES` constant
   anymore, see "Amounts, currencies, and reference data" below),
-  `format.js` (date/currency formatting, `uid`), `decimal.js` (the
+  `format.js` (date/currency formatting, `uid`, and `displayAccountName()`, which is
+  always computed as Type · currency · Subtype · Counterparty · `name`,
+  skipping blanks — never just `name`), `decimal.js` (the
   canonical-decimal-string arithmetic core, no floats — see below; the
   frontend modules with their own tests are `decimal.js`
   (`decimal.test.js`), `format.js` (`format.test.js`), and `stockMath.js`
