@@ -209,7 +209,7 @@ class TradeImportServiceTest extends KernelTestCase
             self::event('2026-05-01', 'deposit', '100'),
             self::event('2026-05-02', 'buy', '-30', '3'),
             self::adjustment('2026-05-10', '0.6'),
-            self::adjustment('2026-05-10', '-0.26'),
+            self::adjustment('2026-05-10', '-0.26', 'equalisation'),
             self::adjustment('2026-05-11', '1', 'interest'),
         ]);
     }
@@ -217,7 +217,8 @@ class TradeImportServiceTest extends KernelTestCase
     public function testACostAdjustmentChangesOnlyTheCostAndLinksToItsIncome(): void
     {
         $this->state->upsertAccount('interest', ['name' => 'Interest', 'type' => 'income', 'currency' => 'GBP']);
-        $options = ['dividendAccountId' => 'dividends', 'interestAccountId' => 'interest'];
+        $this->state->upsertAccount('equalisation', ['name' => 'Equalisation', 'type' => 'income', 'currency' => 'GBP']);
+        $options = ['dividendAccountId' => 'dividends', 'interestAccountId' => 'interest', 'equalisationAccountId' => 'equalisation'];
         $plan = $this->run_($this->withAdjustments(), $options);
 
         self::assertCount(5, $plan['added']);
@@ -226,7 +227,9 @@ class TradeImportServiceTest extends KernelTestCase
         self::assertSame('31.34', $accounts['Example Fund']['costBasis']);
         // Mark to last trade: the adjustments do not move the value.
         self::assertSame('30', $accounts['Example Fund']['portfolioValue']);
-        self::assertSame('-0.34', $accounts['Dividends']['balance']);
+        // The equalisation does not reduce the dividends: it has its own account.
+        self::assertSame('-0.6', $accounts['Dividends']['balance']);
+        self::assertSame('0.26', $accounts['Equalisation']['balance']);
         self::assertSame('-1', $accounts['Interest']['balance']);
         self::assertArrayNotHasKey('imbalancedLineCount', $accounts['Example Fund']);
         self::assertArrayNotHasKey('imbalancedLineCount', $accounts['Dividends']);
@@ -238,6 +241,7 @@ class TradeImportServiceTest extends KernelTestCase
         self::assertSame([], $again['unlinked']);
         self::assertSame('dividends', $again['counters']['dividend']['id']);
         self::assertSame('interest', $again['counters']['interest']['id']);
+        self::assertSame('equalisation', $again['counters']['equalisation']['id']);
         self::assertSame($count, $this->lineCount());
     }
 

@@ -165,13 +165,14 @@ lowers it. Neither moves cash or units, so they are events of their own:
 
 ```json
 { "id": "adjustment-GB0000000001-2025-04-30-1", "date": "2025-04-30", "type": "adjustment",
-  "instrument": "GB0000000001", "amount": "0", "cost": "-0.26", "category": "dividend",
+  "instrument": "GB0000000001", "amount": "0", "cost": "-0.26", "category": "equalisation",
   "description": "Equalisation (dividend)" }
 ```
 
 `cost` is signed: positive adds to the cost basis, negative takes from it.
-`amount` is `"0"`. `category` is `dividend` or `interest` and chooses the income
-account. A fund paying out in cash adds nothing but its equalisation: the cash
+`amount` is `"0"`. `category` is `dividend`, `interest` or `equalisation` and chooses the income
+account. Equalisation is capital handed back, not income, so it has an account
+of its own and never reduces the dividends or interest to declare. A fund paying out in cash adds nothing but its equalisation: the cash
 arrives as an ordinary `dividend` event.
 
 The Wealthify converter reads every `Consolidated tax certificate*.pdf` in the
