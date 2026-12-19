@@ -5,8 +5,8 @@ import { isNegative } from "../lib/decimal";
 import { previewTradeImport, applyTradeImport } from "../api";
 import { ModalShell } from "./ui";
 
-const KINDS = { fee: "Fees", income: "Dividends and interest", bonus: "Bonuses" };
-const OPTION = { fee: "feeAccountId", income: "incomeAccountId", bonus: "bonusAccountId" };
+const KINDS = { fee: "Fees", income: "Dividends and interest", bonus: "Bonuses", dividend: "Dividends reinvested", interest: "Interest reinvested" };
+const OPTION = { fee: "feeAccountId", income: "incomeAccountId", bonus: "bonusAccountId", dividend: "dividendAccountId", interest: "interestAccountId" };
 
 // Import of a trade file into an investment wrapper, or into a cash ISA for a
 // file with no securities: pick the file or paste its contents, choose the fee
@@ -192,7 +192,9 @@ export function TradeImport({ wrapper, accounts, onClose, onImported }) {
           {plan.added.length > 0 && (
             <>
               <div style={heading}>To add</div>
-              {list(plan.added, (a) => a.event, (a) => row(a.date, a.name ? `${a.name} (${a.units} units)` : a.description, money(a.amount)))}
+              {list(plan.added, (a) => a.event, (a) => (a.type === "adjustment"
+                ? row(a.date, `${a.name}: ${a.description}`, <>cost {money(a.cost)}</>)
+                : row(a.date, a.name ? `${a.name} (${a.units} units)` : a.description, money(a.amount))))}
             </>
           )}
 

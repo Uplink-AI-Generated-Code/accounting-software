@@ -38,7 +38,12 @@ class TradeImportService
         'interest' => [1, 'income'],
         'bonus' => [1, 'bonus'],
         'fee' => [-1, 'fee'],
+        // Moves no cash and no units: only the cost of the holding (see parse()).
+        'adjustment' => [0, null],
     ];
+
+    /** Dividend and interest adjustments are linked to income of their own kind. */
+    private const KINDS = ['fee', 'income', 'bonus', 'dividend', 'interest'];
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -141,11 +146,24 @@ class TradeImportService
             $event = [
                 'date' => $this->date($raw['date'] ?? null),
                 'type' => $type,
-                'amount' => $this->amount($raw['amount'] ?? null),
+                'amount' => $this->amount($raw['amount'] ?? ('adjustment' === $type ? '0' : null)),
                 'description' => \is_string($raw['description'] ?? null) ? trim($raw['description']) : '',
             ];
             if ($event['date'] < $from || $event['date'] > $to) {
                 throw new \InvalidArgumentException(sprintf('An event dated %s is outside the file\'s period.', $event['date']));
+            }
+            if ('adjustment' === $type) {
+                // Reinvested income raises the cost of a holding and the
+                // equalisation in it lowers it, with no cash and no units.
+                $event['instrument'] = $this->instrument($raw['instrument'] ?? null, $instruments);
+                $event['units'] = '0';
+                $event['cost'] = $this->amount($raw['cost'] ?? null);
+                $event['category'] = $raw['category'] ?? null;
+                if ('0' !== $event['amount'] || '0' === $event['cost'] || !\in_array($event['category'], ['dividend', 'interest'], true)) {
+                    throw new \InvalidArgumentException(sprintf('Event "%s": an adjustment has a cost other than 0, no cash, and a category of dividend or interest.', $id));
+                }
+                $events[] = $event;
+                continue;
             }
             $sign = self::TYPES[$type][0];
             if (Decimal::sign($event['amount']) === -$sign) {
@@ -337,16 +355,17 @@ class TradeImportService
         // Fee and income accounts, needed only for cash movements being added.
         $needed = [];
         foreach ($events as $i => $event) {
-            $kind = self::TYPES[$event['type']][1];
-            if ($kind && !isset($cashMatch[$i]) && '0' !== $event['amount']) {
+            $kind = $this->counterKind($event);
+            $adds = 'adjustment' === $event['type'] ? !isset($fundMatch[$i]) : !isset($cashMatch[$i]) && '0' !== $event['amount'];
+            if ($kind && $adds) {
                 $needed[$kind] = true;
             }
         }
         $counters = [];
-        foreach (['fee', 'income', 'bonus'] as $kind) {
-            $counters[$kind] = $this->counterAccount($wrapper, $currency, $kind, $options[$kind.'AccountId'] ?? null, $events, $cashMatch);
+        foreach (self::KINDS as $kind) {
+            $counters[$kind] = $this->counterAccount($wrapper, $currency, $kind, $options[$kind.'AccountId'] ?? null, $events, $cashMatch, $fundMatch);
             if (isset($needed[$kind]) && !$counters[$kind]['id']) {
-                $problems[] = sprintf('Choose an account for %s.', ['fee' => 'fees', 'income' => 'dividends and interest', 'bonus' => 'bonuses'][$kind]);
+                $problems[] = sprintf('Choose an account for %s.', ['fee' => 'fees', 'income' => 'dividends and interest', 'bonus' => 'bonuses', 'dividend' => 'dividends reinvested', 'interest' => 'interest reinvested'][$kind]);
             }
         }
 
@@ -370,6 +389,10 @@ class TradeImportService
                 if (!$linked) {
                     $unlinked[] = ['event' => $i, 'date' => $event['date'], 'name' => $name, 'amount' => $event['amount'], 'units' => $event['units']];
                 }
+            }
+            // A cost adjustment already in the ledger but not linked to its income.
+            if ('adjustment' === $event['type'] && isset($fundMatch[$i]) && null === $fundMatch[$i]->getTransaction()) {
+                $unlinked[] = ['event' => $i, 'date' => $event['date'], 'name' => $name, 'amount' => $event['cost'], 'units' => '0'];
             }
             foreach ([['cash', $cashMatch[$i] ?? null], ['units', $fundMatch[$i] ?? null]] as [$side, $line]) {
                 if ($line) {
@@ -474,19 +497,23 @@ class TradeImportService
                 $unitLine = $line($funds[$event['instrument']], $event['units'], $event);
                 // No cash value at all for a trade that cost nothing: a zero
                 // one would mark the whole holding's value to zero.
-                if ('0' !== $event['amount']) {
+                if ('0' !== $event['amount'] || 'adjustment' === $event['type']) {
                     $unitLine->setCashValue($this->cashValue($event))->setCashCurrency($currency);
                 }
                 if (isset($event['exchangeAmount'])) {
                     $unitLine->setExchangeAmount($event['exchangeAmount'])->setExchangeCurrency($this->currency($event['exchangeCurrency']));
                 }
                 $new[] = $unitLine;
+                if ('adjustment' === $event['type']) {
+                    $counter = $this->em->getRepository(Account::class)->find($work['counters'][$event['category']]['id']);
+                    $new[] = $line($counter, Decimal::neg($event['cost']), $event);
+                }
             }
             $cashLine = $cashMatch[$i] ?? null;
             if (!$cashLine && '0' !== $event['amount']) {
                 $cashLine = $line($cash, $event['amount'], $event);
                 $new[] = $cashLine;
-                $kind = self::TYPES[$event['type']][1];
+                $kind = $this->counterKind($event);
                 if ($kind) {
                     $counter = $this->em->getRepository(Account::class)->find($work['counters'][$kind]['id']);
                     $new[] = $line($counter, Decimal::neg($event['amount']), $event);
@@ -590,11 +617,11 @@ class TradeImportService
      *
      * @return array{id: ?string, choices: list<string>}
      */
-    private function counterAccount(Account $wrapper, string $currency, string $kind, mixed $chosen, array $events, array $cashMatch): array
+    private function counterAccount(Account $wrapper, string $currency, string $kind, mixed $chosen, array $events, array $cashMatch, array $fundMatch): array
     {
         $type = match ($kind) {
             'fee' => 'expense',
-            'income' => $wrapper->getIsaKind() ? 'isa-income' : 'income',
+            'income', 'dividend', 'interest' => $wrapper->getIsaKind() ? 'isa-income' : 'income',
             default => 'income',
         };
         $choices = array_values(array_map(
@@ -608,13 +635,16 @@ class TradeImportService
 
             return ['id' => $chosen, 'choices' => $choices];
         }
-        foreach ($cashMatch as $i => $line) {
-            if (self::TYPES[$events[$i]['type']][1] !== $kind) {
-                continue;
-            }
-            foreach ($line->getTransaction()?->getLines() ?? [] as $other) {
-                if (\in_array($other->getAccount()->getId(), $choices, true)) {
-                    return ['id' => $other->getAccount()->getId(), 'choices' => $choices];
+        // An adjustment already imported sits on its fund's line, not on cash.
+        foreach ([[$cashMatch, false], [$fundMatch, true]] as [$matched, $onFund]) {
+            foreach ($matched as $i => $line) {
+                if ($this->counterKind($events[$i]) !== $kind || ('adjustment' === $events[$i]['type']) !== $onFund) {
+                    continue;
+                }
+                foreach ($line->getTransaction()?->getLines() ?? [] as $other) {
+                    if (\in_array($other->getAccount()->getId(), $choices, true)) {
+                        return ['id' => $other->getAccount()->getId(), 'choices' => $choices];
+                    }
                 }
             }
         }
@@ -647,9 +677,19 @@ class TradeImportService
         return ['lineId' => $line->getId(), 'accountId' => $account->getId(), 'accountName' => $account->getName(), 'date' => $line->getDate(), 'amount' => $line->getAmount(), 'units' => $units, 'description' => $line->getDescription()];
     }
 
+    /** The kind of account an event's counter line goes to, if it has one. */
+    private function counterKind(array $event): ?string
+    {
+        return 'adjustment' === $event['type'] ? $event['category'] : self::TYPES[$event['type']][1];
+    }
+
     /** A trade's cash side as tagged on the unit line: mirrors the units' sign. */
     private function cashValue(array $event): string
     {
+        if ('adjustment' === $event['type']) {
+            return $event['cost'];
+        }
+
         return '0' === $event['amount'] ? '' : Decimal::neg($event['amount']);
     }
 

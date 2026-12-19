@@ -1188,6 +1188,12 @@ file with no instruments, into a cash account (a Cash ISA). Design:
   and matches on amounts and dates only (`DateAmountMatcher`, shared by both).
 - A trade with a zero amount gets no `cashValue`: a zero one would mark the
   holding's whole portfolio value to nothing.
+- An `adjustment` event (a fund's reinvested income, and the equalisation in it)
+  becomes a linked pair: a fund line with `0` units and `cashValue` = the signed
+  `cost`, and an income line of minus `cost` (see "Cost adjustment" under Stock
+  valuation). It has its own income accounts, `dividendAccountId` and
+  `interestAccountId`, by the event's `category`. The extractor writes these
+  from Wealthify's consolidated tax certificates.
 
 ## The active tax year — always computed, never stored
 

@@ -157,6 +157,37 @@ its closing figures need not equal the converter's.
 the valuation tables of the quarterly statements where those show them, and
 by looking up the rest.
 
+### Cost adjustments
+
+A fund that accumulates reinvests its income, which raises the cost of the
+holding; the equalisation inside that payment is capital handed back, which
+lowers it. Neither moves cash or units, so they are events of their own:
+
+```json
+{ "id": "adjustment-GB0000000001-2025-04-30-1", "date": "2025-04-30", "type": "adjustment",
+  "instrument": "GB0000000001", "amount": "0", "cost": "-0.26", "category": "dividend",
+  "description": "Equalisation (dividend)" }
+```
+
+`cost` is signed: positive adds to the cost basis, negative takes from it.
+`amount` is `"0"`. `category` is `dividend` or `interest` and chooses the income
+account. A fund paying out in cash adds nothing but its equalisation: the cash
+arrives as an ordinary `dividend` event.
+
+The Wealthify converter reads every `Consolidated tax certificate*.pdf` in the
+folder (the 2025/26 and 2024/25 layouts; others are skipped with a warning),
+checks each schedule against its printed total, and writes one adjustment for
+the gross payment and one for the equalisation. Income paid after a fund was
+sold is dated the day before the sale, while it was still held, because the
+ledger leaves the cost of an empty holding alone. The opening cost in the file
+includes every earlier adjustment.
+
+In the import an adjustment is one linked pair: a line on the fund with `0`
+units and `cashValue` = `cost`, and a line on the income account of minus `cost`.
+It matches a fund line with `0` units and the same `cashValue`, by date like a
+trade; one that is already there but unlinked is listed for linking by hand.
+The two income accounts are chosen at import, as for fees.
+
 ## Import in ledger-project
 
 A button on an `investment-parent` account's page takes a trade file, shows

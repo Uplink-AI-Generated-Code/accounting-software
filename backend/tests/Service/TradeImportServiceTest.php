@@ -198,6 +198,92 @@ class TradeImportServiceTest extends KernelTestCase
         ]))['added']);
     }
 
+    private static function adjustment(string $date, string $cost, string $category = 'dividend'): array
+    {
+        return ['date' => $date, 'type' => 'adjustment', 'amount' => '0', 'instrument' => self::FUND, 'cost' => $cost, 'category' => $category];
+    }
+
+    private function withAdjustments(): array
+    {
+        return $this->file([
+            self::event('2026-05-01', 'deposit', '100'),
+            self::event('2026-05-02', 'buy', '-30', '3'),
+            self::adjustment('2026-05-10', '0.6'),
+            self::adjustment('2026-05-10', '-0.26'),
+            self::adjustment('2026-05-11', '1', 'interest'),
+        ]);
+    }
+
+    public function testACostAdjustmentChangesOnlyTheCostAndLinksToItsIncome(): void
+    {
+        $this->state->upsertAccount('interest', ['name' => 'Interest', 'type' => 'income', 'currency' => 'GBP']);
+        $options = ['dividendAccountId' => 'dividends', 'interestAccountId' => 'interest'];
+        $plan = $this->run_($this->withAdjustments(), $options);
+
+        self::assertCount(5, $plan['added']);
+        $accounts = $this->accounts();
+        self::assertSame('3', $accounts['Example Fund']['balance']);
+        self::assertSame('31.34', $accounts['Example Fund']['costBasis']);
+        // Mark to last trade: the adjustments do not move the value.
+        self::assertSame('30', $accounts['Example Fund']['portfolioValue']);
+        self::assertSame('-0.34', $accounts['Dividends']['balance']);
+        self::assertSame('-1', $accounts['Interest']['balance']);
+        self::assertArrayNotHasKey('imbalancedLineCount', $accounts['Example Fund']);
+        self::assertArrayNotHasKey('imbalancedLineCount', $accounts['Dividends']);
+
+        // Again: nothing new, and the accounts are found from the lines.
+        $count = $this->lineCount();
+        $again = $this->run_($this->withAdjustments());
+        self::assertSame([], $again['added']);
+        self::assertSame([], $again['unlinked']);
+        self::assertSame('dividends', $again['counters']['dividend']['id']);
+        self::assertSame('interest', $again['counters']['interest']['id']);
+        self::assertSame($count, $this->lineCount());
+    }
+
+    public function testAnAdjustmentNeedsItsIncomeAccountOnlyWhenItIsAdded(): void
+    {
+        $this->state->upsertAccount('interest', ['name' => 'Interest', 'type' => 'income', 'currency' => 'GBP']);
+        $plan = $this->import->preview($this->wrapper(), $this->withAdjustments());
+        self::assertContains('Choose an account for dividends reinvested.', $plan['problems']);
+        self::assertTrue($plan['counters']['dividend']['needed']);
+        self::assertFalse($plan['counters']['fee']['needed']);
+    }
+
+    public function testATypedAdjustmentIsMatchedAndLeftForYouToLink(): void
+    {
+        $this->run_($this->file([self::event('2026-05-01', 'deposit', '100'), self::event('2026-05-02', 'buy', '-30', '3')]));
+        $fund = $this->em->getConnection()->fetchOne("SELECT id FROM account WHERE name = 'Example Fund'");
+        $this->state->applyLedgerOperations([
+            ['op' => 'createLine', 'accountId' => $fund, 'amount' => '0', 'cashValue' => '0.6', 'cashCurrency' => 'GBP', 'date' => '2026-05-09', 'description' => 'typed'],
+        ]);
+        $count = $this->lineCount();
+        $plan = $this->run_($this->file([
+            self::event('2026-05-01', 'deposit', '100'),
+            self::event('2026-05-02', 'buy', '-30', '3'),
+            self::adjustment('2026-05-10', '0.6'),
+        ]));
+
+        self::assertSame([], $plan['added']);
+        self::assertCount(1, $plan['unlinked']);
+        self::assertSame('0.6', $plan['unlinked'][0]['amount']);
+        self::assertSame($count, $this->lineCount());
+        self::assertSame('2026-05-10', $this->em->getConnection()->fetchOne("SELECT date FROM line WHERE description = 'typed'"));
+    }
+
+    public function testAnAdjustmentMovingCashOrWithoutACategoryIsRefused(): void
+    {
+        foreach ([['amount' => '1'], ['category' => 'bonus'], ['cost' => '0']] as $change) {
+            $file = $this->file([self::event('2026-05-02', 'buy', '0', '3'), $change + self::adjustment('2026-05-10', '0.6')]);
+            try {
+                $this->import->preview($this->wrapper(), $file);
+                self::fail('refused');
+            } catch (\InvalidArgumentException) {
+                self::assertTrue(true);
+            }
+        }
+    }
+
     public function testAnIsaWrapperNeedsIsaIncomeAndTagsItsAccounts(): void
     {
         $this->state->upsertAccount('isa', ['name' => 'ISA', 'type' => 'investment-parent', 'isaKind' => 'stocks-shares-isa']);
