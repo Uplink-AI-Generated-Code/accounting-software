@@ -170,8 +170,9 @@ lowers it. Neither moves cash or units, so they are events of their own:
 ```
 
 `cost` is signed: positive adds to the cost basis, negative takes from it.
-`amount` is `"0"`. `category` is `dividend`, `interest` or `equalisation` and chooses the income
-account. Equalisation is capital handed back, not income, so it has an account
+`amount` is `"0"`. `category` is `dividend`, `interest`, `foreignDividend`, `foreignInterest` or
+`equalisation` and chooses the income account. UK and foreign income are
+declared on separate pages of the return, so they get separate accounts. Equalisation is capital handed back, not income, so it has an account
 of its own and never reduces the dividends or interest to declare. A fund paying out in cash adds nothing but its equalisation: the cash
 arrives as an ordinary `dividend` event.
 

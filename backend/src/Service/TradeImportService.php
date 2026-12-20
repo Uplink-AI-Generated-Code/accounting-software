@@ -42,8 +42,8 @@ class TradeImportService
         'adjustment' => [0, null],
     ];
 
-    /** Adjustments are linked to income of their own kind (equalisation is capital, not income, so apart). */
-    private const KINDS = ['fee', 'income', 'bonus', 'dividend', 'interest', 'equalisation'];
+    /** Adjustments are linked to income of their own kind (foreign income is declared apart, and equalisation is capital, not income). */
+    private const KINDS = ['fee', 'income', 'bonus', 'dividend', 'interest', 'foreignDividend', 'foreignInterest', 'equalisation'];
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -159,8 +159,8 @@ class TradeImportService
                 $event['units'] = '0';
                 $event['cost'] = $this->amount($raw['cost'] ?? null);
                 $event['category'] = $raw['category'] ?? null;
-                if ('0' !== $event['amount'] || '0' === $event['cost'] || !\in_array($event['category'], ['dividend', 'interest', 'equalisation'], true)) {
-                    throw new \InvalidArgumentException(sprintf('Event "%s": an adjustment has a cost other than 0, no cash, and a category of dividend, interest or equalisation.', $id));
+                if ('0' !== $event['amount'] || '0' === $event['cost'] || !\in_array($event['category'], ['dividend', 'interest', 'foreignDividend', 'foreignInterest', 'equalisation'], true)) {
+                    throw new \InvalidArgumentException(sprintf('Event "%s": an adjustment has a cost other than 0, no cash, and a category of dividend, interest, foreignDividend, foreignInterest or equalisation.', $id));
                 }
                 $events[] = $event;
                 continue;
@@ -365,7 +365,7 @@ class TradeImportService
         foreach (self::KINDS as $kind) {
             $counters[$kind] = $this->counterAccount($wrapper, $currency, $kind, $options[$kind.'AccountId'] ?? null, $events, $cashMatch, $fundMatch);
             if (isset($needed[$kind]) && !$counters[$kind]['id']) {
-                $problems[] = sprintf('Choose an account for %s.', ['fee' => 'fees', 'income' => 'dividends and interest', 'bonus' => 'bonuses', 'dividend' => 'dividends reinvested', 'interest' => 'interest reinvested', 'equalisation' => 'equalisation'][$kind]);
+                $problems[] = sprintf('Choose an account for %s.', ['fee' => 'fees', 'income' => 'dividends and interest', 'bonus' => 'bonuses', 'dividend' => 'dividends reinvested', 'interest' => 'interest reinvested', 'foreignDividend' => 'foreign dividends reinvested', 'foreignInterest' => 'foreign interest reinvested', 'equalisation' => 'equalisation'][$kind]);
             }
         }
 
@@ -621,7 +621,7 @@ class TradeImportService
     {
         $type = match ($kind) {
             'fee' => 'expense',
-            'income', 'dividend', 'interest', 'equalisation' => $wrapper->getIsaKind() ? 'isa-income' : 'income',
+            'income', 'dividend', 'interest', 'foreignDividend', 'foreignInterest', 'equalisation' => $wrapper->getIsaKind() ? 'isa-income' : 'income',
             default => 'income',
         };
         $choices = array_values(array_map(

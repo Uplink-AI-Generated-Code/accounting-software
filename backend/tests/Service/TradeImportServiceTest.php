@@ -245,6 +245,23 @@ class TradeImportServiceTest extends KernelTestCase
         self::assertSame($count, $this->lineCount());
     }
 
+    public function testForeignIncomeGoesToItsOwnAccount(): void
+    {
+        $this->state->upsertAccount('foreign', ['name' => 'Foreign interest', 'type' => 'income', 'currency' => 'GBP']);
+        $file = $this->file([
+            self::event('2026-05-01', 'deposit', '100'),
+            self::event('2026-05-02', 'buy', '-30', '3'),
+            self::adjustment('2026-05-10', '0.5', 'foreignInterest'),
+        ]);
+        $plan = $this->import->preview($this->wrapper(), $file);
+        self::assertContains('Choose an account for foreign interest reinvested.', $plan['problems']);
+
+        $this->run_($file, ['foreignInterestAccountId' => 'foreign']);
+        $accounts = $this->accounts();
+        self::assertSame('-0.5', $accounts['Foreign interest']['balance']);
+        self::assertSame('30.5', $accounts['Example Fund']['costBasis']);
+    }
+
     public function testAnAdjustmentNeedsItsIncomeAccountOnlyWhenItIsAdded(): void
     {
         $this->state->upsertAccount('interest', ['name' => 'Interest', 'type' => 'income', 'currency' => 'GBP']);

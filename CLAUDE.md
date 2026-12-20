@@ -1194,7 +1194,8 @@ file with no instruments, into a cash account (a Cash ISA). Design:
   becomes a linked pair: a fund line with `0` units and `cashValue` = the signed
   `cost`, and an income line of minus `cost` (see "Cost adjustment" under Stock
   valuation). It has its own income accounts, `dividendAccountId`,
-  `interestAccountId` and `equalisationAccountId`, by the event's `category`
+  `interestAccountId`, `foreignDividendAccountId`, `foreignInterestAccountId`
+  and `equalisationAccountId`, by the event's `category`
   (equalisation is kept apart so it never reduces taxable income). The extractor writes these
   from Wealthify's consolidated tax certificates.
 
