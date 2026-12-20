@@ -1196,8 +1196,9 @@ file with no instruments, into a cash account (a Cash ISA). Design:
   valuation). It has its own income accounts, `dividendAccountId`,
   `interestAccountId`, `foreignDividendAccountId`, `foreignInterestAccountId`
   and `equalisationAccountId`, by the event's `category`
-  (equalisation is kept apart so it never reduces taxable income). The extractor writes these
-  from Wealthify's consolidated tax certificates.
+  (equalisation is kept apart so it never reduces taxable income). A cash
+  `dividend`/`interest` event with the same `category` goes to that account too.
+  The extractor writes these from Wealthify's consolidated tax certificates.
 
 ## The active tax year — always computed, never stored
 

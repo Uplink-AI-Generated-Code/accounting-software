@@ -5,7 +5,7 @@ import { isNegative } from "../lib/decimal";
 import { previewTradeImport, applyTradeImport } from "../api";
 import { ModalShell } from "./ui";
 
-const KINDS = { fee: "Fees", income: "Dividends and interest", bonus: "Bonuses", dividend: "Dividends reinvested", interest: "Interest reinvested", foreignDividend: "Foreign dividends reinvested", foreignInterest: "Foreign interest reinvested", equalisation: "Equalisation" };
+const KINDS = { fee: "Fees", income: "Dividends and interest (UK or foreign not known)", bonus: "Bonuses", dividend: "UK dividends", interest: "UK interest", foreignDividend: "Foreign dividends", foreignInterest: "Foreign interest", equalisation: "Equalisation" };
 const OPTION = { fee: "feeAccountId", income: "incomeAccountId", bonus: "bonusAccountId", dividend: "dividendAccountId", interest: "interestAccountId", foreignDividend: "foreignDividendAccountId", foreignInterest: "foreignInterestAccountId", equalisation: "equalisationAccountId" };
 
 // Import of a trade file into an investment wrapper, or into a cash ISA for a

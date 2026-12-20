@@ -42,7 +42,7 @@ class TradeImportService
         'adjustment' => [0, null],
     ];
 
-    /** Adjustments are linked to income of their own kind (foreign income is declared apart, and equalisation is capital, not income). */
+    /** Cash income the extractor told apart, and adjustments, go to income of their own kind (foreign income is declared apart, and equalisation is capital, not income). */
     private const KINDS = ['fee', 'income', 'bonus', 'dividend', 'interest', 'foreignDividend', 'foreignInterest', 'equalisation'];
 
     public function __construct(
@@ -164,6 +164,13 @@ class TradeImportService
                 }
                 $events[] = $event;
                 continue;
+            }
+            if (\in_array($type, ['dividend', 'interest'], true) && isset($raw['category'])) {
+                // Cash income that the extractor could tell apart as UK or foreign.
+                if (!\in_array($raw['category'], ['dividend', 'interest', 'foreignDividend', 'foreignInterest'], true)) {
+                    throw new \InvalidArgumentException(sprintf('Event "%s": an unknown category.', $id));
+                }
+                $event['category'] = $raw['category'];
             }
             $sign = self::TYPES[$type][0];
             if (Decimal::sign($event['amount']) === -$sign) {
@@ -365,7 +372,7 @@ class TradeImportService
         foreach (self::KINDS as $kind) {
             $counters[$kind] = $this->counterAccount($wrapper, $currency, $kind, $options[$kind.'AccountId'] ?? null, $events, $cashMatch, $fundMatch);
             if (isset($needed[$kind]) && !$counters[$kind]['id']) {
-                $problems[] = sprintf('Choose an account for %s.', ['fee' => 'fees', 'income' => 'dividends and interest', 'bonus' => 'bonuses', 'dividend' => 'dividends reinvested', 'interest' => 'interest reinvested', 'foreignDividend' => 'foreign dividends reinvested', 'foreignInterest' => 'foreign interest reinvested', 'equalisation' => 'equalisation'][$kind]);
+                $problems[] = sprintf('Choose an account for %s.', ['fee' => 'fees', 'income' => 'dividends and interest', 'bonus' => 'bonuses', 'dividend' => 'UK dividends', 'interest' => 'UK interest', 'foreignDividend' => 'foreign dividends', 'foreignInterest' => 'foreign interest', 'equalisation' => 'equalisation'][$kind]);
             }
         }
 
@@ -680,7 +687,7 @@ class TradeImportService
     /** The kind of account an event's counter line goes to, if it has one. */
     private function counterKind(array $event): ?string
     {
-        return 'adjustment' === $event['type'] ? $event['category'] : self::TYPES[$event['type']][1];
+        return 'adjustment' === $event['type'] ? $event['category'] : ($event['category'] ?? self::TYPES[$event['type']][1]);
     }
 
     /** A trade's cash side as tagged on the unit line: mirrors the units' sign. */

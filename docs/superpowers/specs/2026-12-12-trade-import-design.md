@@ -176,6 +176,12 @@ declared on separate pages of the return, so they get separate accounts. Equalis
 of its own and never reduces the dividends or interest to declare. A fund paying out in cash adds nothing but its equalisation: the cash
 arrives as an ordinary `dividend` event.
 
+A cash `dividend` or `interest` event may carry the same `category` (`dividend`,
+`interest`, `foreignDividend` or `foreignInterest`), saying what the platform's
+plain "dividend" really was; it then goes to that category's account, shared with
+the reinvested income of the kind. Without one it goes to the general dividends
+and interest account.
+
 The Wealthify converter reads every `Consolidated tax certificate*.pdf` in the
 folder (the 2025/26 and 2024/25 layouts; others are skipped with a warning),
 checks each schedule against its printed total, and writes one adjustment for

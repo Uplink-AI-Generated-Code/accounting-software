@@ -254,7 +254,7 @@ class TradeImportServiceTest extends KernelTestCase
             self::adjustment('2026-05-10', '0.5', 'foreignInterest'),
         ]);
         $plan = $this->import->preview($this->wrapper(), $file);
-        self::assertContains('Choose an account for foreign interest reinvested.', $plan['problems']);
+        self::assertContains('Choose an account for foreign interest.', $plan['problems']);
 
         $this->run_($file, ['foreignInterestAccountId' => 'foreign']);
         $accounts = $this->accounts();
@@ -262,11 +262,28 @@ class TradeImportServiceTest extends KernelTestCase
         self::assertSame('30.5', $accounts['Example Fund']['costBasis']);
     }
 
+    public function testACashPayoutTheExtractorToldApartGoesToThatAccount(): void
+    {
+        $this->state->upsertAccount('uk-interest', ['name' => 'UK interest', 'type' => 'income', 'currency' => 'GBP']);
+        $file = $this->file([
+            self::event('2026-05-01', 'deposit', '100'),
+            self::event('2026-05-02', 'dividend', '1.64') + ['category' => 'interest'],
+        ]);
+        $plan = $this->import->preview($this->wrapper(), $file);
+        self::assertContains('Choose an account for UK interest.', $plan['problems']);
+        self::assertFalse($plan['counters']['income']['needed']);
+
+        $this->run_($file, ['interestAccountId' => 'uk-interest']);
+        self::assertSame('-1.64', $this->accounts()['UK interest']['balance']);
+        // Found again from the line itself.
+        self::assertSame('uk-interest', $this->run_($file)['counters']['interest']['id']);
+    }
+
     public function testAnAdjustmentNeedsItsIncomeAccountOnlyWhenItIsAdded(): void
     {
         $this->state->upsertAccount('interest', ['name' => 'Interest', 'type' => 'income', 'currency' => 'GBP']);
         $plan = $this->import->preview($this->wrapper(), $this->withAdjustments());
-        self::assertContains('Choose an account for dividends reinvested.', $plan['problems']);
+        self::assertContains('Choose an account for UK dividends.', $plan['problems']);
         self::assertTrue($plan['counters']['dividend']['needed']);
         self::assertFalse($plan['counters']['fee']['needed']);
     }
